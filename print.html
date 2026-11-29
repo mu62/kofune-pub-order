@@ -55,10 +55,10 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .card.sold .nm, .card.sold .price { text-decoration: line-through; }
 .card.compact { padding: 0; align-self: end; }
 .card.compact .row1 { padding-bottom: 1mm; border-bottom: 0.5pt dotted #777; }
-.subh { margin: 0 0 2.2mm; display: flex; gap: 1.5mm; align-items: baseline; break-after: avoid; }
+.subh { margin: 0 0 2.6mm; padding: 0.6mm 0 0.6mm 2.4mm; border-left: 1.2mm solid var(--ink); display: flex; gap: 1.8mm; align-items: baseline; line-height: 1.3; break-after: avoid; }
 .subh .lb { color: var(--mute); }
-.subh b { font-weight: 700; font-size: 11pt; }
-.grid + .subh { margin-top: 4mm; }
+.subh b { font-weight: 700; font-size: 12.5pt; letter-spacing: 0.04em; }
+.grid + .subh { margin-top: 5mm; }
 .card.compact .desc { margin: 1mm 0 0; padding-top: 0; border-top: 0; color: var(--mute); }
 .card.compact .ttl { font-weight: 400; }
 
@@ -465,14 +465,15 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
             stroke(bc); pdf.setLineWidth(bw.t * k);
             pdf.circle(X(r.left + r.width / 2), Y(r.top + r.height / 2), (r.width - bw.t) / 2 * k, "S");
           } else {
-            [["b", cs.borderBottomStyle], ["r", cs.borderRightStyle], ["t", cs.borderTopStyle]].forEach(function (s) {
+            [["b", cs.borderBottomStyle], ["r", cs.borderRightStyle], ["t", cs.borderTopStyle], ["l", cs.borderLeftStyle]].forEach(function (s) {
               var w = bw[s[0]];
               if (!(w > 0) || s[1] === "none") return;
-              var col = rgba(s[0] === "b" ? cs.borderBottomColor : s[0] === "r" ? cs.borderRightColor : cs.borderTopColor) || bc;
+              var col = rgba(s[0] === "b" ? cs.borderBottomColor : s[0] === "r" ? cs.borderRightColor : s[0] === "l" ? cs.borderLeftColor : cs.borderTopColor) || bc;
               stroke(col); pdf.setLineWidth(w * k);
               if (s[1] === "dotted") { pdf.setLineCap("round"); pdf.setLineDashPattern([0.01, 0.5], 0); }
               if (s[0] === "b") pdf.line(X(r.left), Y(r.bottom - w / 2), X(r.right), Y(r.bottom - w / 2));
               else if (s[0] === "t") pdf.line(X(r.left), Y(r.top + w / 2), X(r.right), Y(r.top + w / 2));
+              else if (s[0] === "l") pdf.line(X(r.left + w / 2), Y(r.top), X(r.left + w / 2), Y(r.bottom));
               else pdf.line(X(r.right - w / 2), Y(r.top), X(r.right - w / 2), Y(r.bottom));
               if (s[1] === "dotted") { pdf.setLineDashPattern([], 0); pdf.setLineCap("butt"); }
             });
