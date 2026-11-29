@@ -55,6 +55,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .card.sold .nm, .card.sold .price { text-decoration: line-through; }
 .card.compact { padding: 0; align-self: end; }
 .card.compact .row1 { padding-bottom: 1mm; border-bottom: 0.5pt dotted #777; }
+.card.compact .desc { margin: 1mm 0 0; padding-top: 0; border-top: 0; color: var(--mute); }
 .card.compact .ttl { font-weight: 400; }
 
 .cardtop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3mm; align-items: stretch; }
@@ -178,14 +179,15 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     var ings = T(it, "ingredients").split("/").map(function (s) { return s.trim(); }).filter(Boolean);
     var abv = parseFloat(it.abv);
     var desc = T(it, "description");
-    var rich = desc || ings.length || it.producer || it.display_no;
+    // A description alone (e.g. what is in an oden assortment) keeps the plain one-line style, with the text added underneath.
+    var rich = ings.length || it.producer || it.display_no;
     var ttl = h("div", { class: "ttl" }, h("span", { class: "nm" }, T(it, "name")));
     var bubbles = null;
     if (list(it.badges).length) { bubbles = h("div", { class: "bubbles" }); list(it.badges).forEach(function (b) { bubbles.append(tagEl(b)); }); }
     if (sold) ttl.append(h("span", { class: "soldtag" }, L("sold")));
     var price = h("span", { class: "price" }, yen(it.price));
     var cls = "card" + (rich ? "" : " compact") + (bubbles ? " hasb" : "") + (sold ? " sold" : "");
-    if (!rich) return h("article", { class: cls }, bubbles, h("div", { class: "row1" }, ttl, price));
+    if (!rich) return h("article", { class: cls }, bubbles, h("div", { class: "row1" }, ttl, price), desc ? h("p", { class: "desc" }, desc) : null);
     var meta = h("div", { class: "meta" });
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
