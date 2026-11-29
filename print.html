@@ -55,6 +55,10 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .card.sold .nm, .card.sold .price { text-decoration: line-through; }
 .card.compact { padding: 0; align-self: end; }
 .card.compact .row1 { padding-bottom: 1mm; border-bottom: 0.5pt dotted #777; }
+.subh { margin: 0 0 2.2mm; display: flex; gap: 1.5mm; align-items: baseline; break-after: avoid; }
+.subh .lb { color: var(--mute); }
+.subh b { font-weight: 700; font-size: 11pt; }
+.grid + .subh { margin-top: 4mm; }
 .card.compact .desc { margin: 1mm 0 0; padding-top: 0; border-top: 0; color: var(--mute); }
 .card.compact .ttl { font-weight: 400; }
 
@@ -174,7 +178,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     return h("span", { class: "tag " + (TAGCLS[id] || "") }, b ? T(b, "label") : id);
   }
 
-  function cardEl(it) {
+  function cardEl(it, grouped) {
     var sold = it.status === "sold_out";
     var ings = T(it, "ingredients").split("/").map(function (s) { return s.trim(); }).filter(Boolean);
     var abv = parseFloat(it.abv);
@@ -197,7 +201,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
         it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null,
         h("div", { class: "main" },
           h("div", { class: "row1" }, ttl, price),
-          it.producer ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null)),
+          it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null)),
       meta.childNodes.length ? meta : null,
       desc ? h("p", { class: "desc" }, desc) : null
     );
@@ -210,10 +214,31 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     list(c.badges).forEach(function (b) { head.append(tagEl(b)); });
     return head;
   }
+  // Categories listed here are grouped by brewer (producer): a small "Brewer: name" heading per group, in order of first appearance.
+  var BY_BREWER = { sake_more: true };
+  function subHead(name) {
+    return h("p", { class: "subh" }, h("span", { class: "lb" }, L("brewer")), h("b", null, name));
+  }
+  function unitsOf(c) {
+    if (!BY_BREWER[c.category_id]) return [{ name: "", items: c.items }];
+    var order = [], by = {};
+    c.items.forEach(function (it) {
+      var k = it.producer || "";
+      if (!by[k]) { by[k] = { name: k, items: [] }; order.push(by[k]); }
+      by[k].items.push(it);
+    });
+    return order;
+  }
   function sectionEls(c) {
-    var grid = h("div", { class: "grid" });
-    c.items.forEach(function (it) { grid.append(cardEl(it)); });
-    return [sectionHead(c, false), grid];
+    var els = [sectionHead(c, false)], units = unitsOf(c);
+    units.forEach(function (u) {
+      if (u.name) els.push(subHead(u.name));
+      var grid = h("div", { class: "grid" });
+      u.items.forEach(function (it) { grid.append(cardEl(it, !!u.name)); });
+      els.push(grid);
+    });
+    els.units = units;
+    return els;
   }
 
   var ICONS = [
@@ -270,25 +295,38 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     function drop(els) { els.forEach(function (e) { e.remove(); }); }
     function put(els) { els.forEach(function (e) { page.append(e); }); }
     function split(c, els) {
-      var cards = Array.prototype.slice.call(els[1].children);
+      var units = els.units;
       drop(els);
-      var first = true, grid = null;
-      function part() {
+      var needHead = true, cont = false, grid = null;
+      var added = [];
+      function part(u) {
+        added = [];
+        if (needHead) { added.push(sectionHead(c, cont)); needHead = false; cont = true; }
+        if (u.name) added.push(subHead(u.name));
         grid = h("div", { class: "grid" });
-        put([sectionHead(c, !first), grid]);
-        first = false;
+        added.push(grid);
+        put(added);
       }
-      part();
-      for (var i = 0; i < cards.length; i += 2) {
-        var pair = cards.slice(i, i + 2);
-        pair.forEach(function (n) { grid.append(n); });
-        if (over() && grid.children.length > pair.length) {   // this row does not fit: continue on a new page
-          drop(pair);
+      function otherContent() {   // anything on this page besides the page header and what part() just added
+        return page.children.length > added.length + (page.querySelector(":scope > .head") ? 1 : 0);
+      }
+      units.forEach(function (u) {
+        part(u);
+        var cards = u.items.map(function (it) { return cardEl(it, !!u.name); });
+        for (var i = 0; i < cards.length; i += 2) {
+          var pair = cards.slice(i, i + 2);
+          pair.forEach(function (n) { grid.append(n); });
+          if (!over()) continue;
+          // this row does not fit: continue on a new page (taking the group's heading along if the group has no row here yet)
+          if (grid.children.length > pair.length) { drop(pair); }
+          else if (otherContent()) { drop(pair); drop(added); }
+          else { continue; }
           fresh(false);
-          part();
+          needHead = true;
+          part(u);
           pair.forEach(function (n) { grid.append(n); });
         }
-      }
+      });
     }
     fresh(true);
     cats.forEach(function (c) {
