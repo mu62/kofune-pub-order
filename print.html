@@ -24,7 +24,8 @@ body { margin: 0; color: var(--ink); font-family: var(--f-body); font-weight: 40
 .ctl .hint { color: var(--mute); font-size: 12px; }
 .ctl p { margin: 0; }
 
-.sheet { position: relative; width: 210mm; min-height: 297mm; margin: 12px auto; padding: 9mm 10mm; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .18); }
+/* One .sheet = exactly one A4 page. render() paginates (see paginate()), so a sheet never has to flow onto the next printed page. */
+.sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; margin: 12px auto; padding: 9mm 10mm; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .18); }
 
 .head { display: flex; align-items: center; gap: 6mm; padding-bottom: 3mm; border-bottom: 0.6pt solid var(--ink); }
 .logo { flex: none; height: 16mm; width: auto; display: block; }
@@ -82,7 +83,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 @media print {
   html, body { background: #fff; }
   .ctl, .syncrow { display: none !important; }
-  .sheet { width: 210mm; min-height: 297mm; margin: 0; padding: 9mm 10mm; box-shadow: none; border: 0; page-break-after: always; break-after: page; }
+  .sheet { width: 210mm; height: 297mm; overflow: hidden; margin: 0; padding: 9mm 10mm; box-shadow: none; border: 0; page-break-after: always; break-after: page; }
   .sheet:last-of-type { page-break-after: auto; break-after: auto; }
 }
 </style>
@@ -159,8 +160,8 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   var M = build(SNAP);
   var state = { lang: "ja" };
   var I18N = {
-    ja: { sold: "品切れ", tap: "Tap No.", brewer: "Brewer:", prep: "メニューを準備中です", hint: "A4・縦。「PDFで保存」でPDFをダウンロードできます。印刷するときは「印刷する」から、余白「なし」・背景のグラフィック「オン」にしてください。", print: "印刷する", save: "印刷用ファイルを保存", pdf: "PDFで保存", pdfbusy: "PDFを作成中…" },
-    en: { sold: "Sold out", tap: "Tap No.", brewer: "Brewer:", prep: "Menu coming soon", hint: "A4 portrait. Use Save as PDF to download. To print, choose Print with margins set to None and background graphics turned on.", print: "Print", save: "Save print file", pdf: "Save as PDF", pdfbusy: "Creating PDF…" }
+    ja: { sold: "品切れ", tap: "Tap No.", brewer: "Brewer:", cont: "（続き）", prep: "メニューを準備中です", hint: "A4・縦。「PDFで保存」でPDFをダウンロードできます。印刷するときは「印刷する」から、余白「なし」・背景のグラフィック「オン」にしてください。", print: "印刷する", save: "印刷用ファイルを保存", pdf: "PDFで保存", pdfbusy: "PDFを作成中…" },
+    en: { sold: "Sold out", tap: "Tap No.", brewer: "Brewer:", cont: "(cont.)", prep: "Menu coming soon", hint: "A4 portrait. Use Save as PDF to download. To print, choose Print with margins set to None and background graphics turned on.", print: "Print", save: "Save print file", pdf: "Save as PDF", pdfbusy: "Creating PDF…" }
   };
   function L(k) { return I18N[state.lang][k]; }
   function T(o, k) { return (state.lang === "en" && o[k + "_en"]) ? o[k + "_en"] : (o[k] || ""); }
@@ -200,13 +201,17 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     );
   }
 
-  function sectionEls(c) {
+  function sectionHead(c, cont) {
     var head = h("h2", null, T(c, "title"));
     if (c.unit_note) head.append(h("span", { class: "unit" }, c.unit_note));
+    if (cont) head.append(h("span", { class: "unit" }, L("cont")));
     list(c.badges).forEach(function (b) { head.append(tagEl(b)); });
+    return head;
+  }
+  function sectionEls(c) {
     var grid = h("div", { class: "grid" });
     c.items.forEach(function (it) { grid.append(cardEl(it)); });
-    return [head, grid];
+    return [sectionHead(c, false), grid];
   }
 
   var ICONS = [
@@ -244,12 +249,58 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     box.textContent = "";
     ["drink", "food"].forEach(function (t) {
       var cats = M.cats.filter(function (c) { return c.menu_type === t && c.items.length; });
-      if (!cats.length) return;
-      var sheet = h("section", { class: "sheet" }, headEl(t));
-      cats.forEach(function (c) { sectionEls(c).forEach(function (e) { sheet.append(e); }); });
-      box.append(sheet);
+      if (cats.length) paginate(box, t, cats);
     });
     if (!box.childNodes.length) box.append(h("p", null, L("prep")));
+  }
+
+  // Lay the categories out onto fixed A4 pages. The first page of a menu carries the header; later pages are header-less.
+  // Whole categories are kept together. Only a category that is taller than a page by itself is split, row by row
+  // (2 cards per row), with a "(続き)" heading on the next page. Needs the sheets attached to the DOM to measure.
+  function paginate(box, type, cats) {
+    var page = null;
+    function fresh(first) {
+      page = h("section", { class: "sheet" }, first ? headEl(type) : null);
+      box.append(page);
+    }
+    function over() { return page.scrollHeight > page.clientHeight + 1; }
+    function bodyCount() { return page.querySelectorAll(":scope > h2").length; }
+    function drop(els) { els.forEach(function (e) { e.remove(); }); }
+    function put(els) { els.forEach(function (e) { page.append(e); }); }
+    function split(c, els) {
+      var cards = Array.prototype.slice.call(els[1].children);
+      drop(els);
+      var first = true, grid = null;
+      function part() {
+        grid = h("div", { class: "grid" });
+        put([sectionHead(c, !first), grid]);
+        first = false;
+      }
+      part();
+      for (var i = 0; i < cards.length; i += 2) {
+        var pair = cards.slice(i, i + 2);
+        pair.forEach(function (n) { grid.append(n); });
+        if (over() && grid.children.length > pair.length) {   // this row does not fit: continue on a new page
+          drop(pair);
+          fresh(false);
+          part();
+          pair.forEach(function (n) { grid.append(n); });
+        }
+      }
+    }
+    fresh(true);
+    cats.forEach(function (c) {
+      var els = sectionEls(c);
+      put(els);
+      if (!over()) return;
+      if (bodyCount() > 1) {                                   // other categories are on this page: try a fresh page
+        drop(els);
+        fresh(false);
+        put(els);
+        if (!over()) return;
+      }
+      split(c, els);                                           // taller than one page by itself
+    });
   }
 
   document.querySelectorAll(".seg button").forEach(function (b) {
@@ -288,6 +339,10 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   })();
   try { if (localStorage.getItem("kofune-print-lang") === "en") state.lang = "en"; } catch (e) {}
   render();
+  // Page breaks depend on text metrics: lay out again once the embedded font is actually in use.
+  if (document.fonts && document.fonts.load) {
+    Promise.all([document.fonts.load('400 10pt KofuneZen'), document.fonts.load('700 10pt KofuneZen')]).then(render, function () {});
+  }
 
   function loadScript(src) {
     return new Promise(function (res, rej) {
@@ -461,26 +516,9 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       stage = h("div", { class: "pdfstage", "aria-hidden": "true" });
       document.body.append(stage);
-      // Re-paginate like the print layout: fill a page with whole categories, then start a new (header-less) page.
+      // The pages on screen are already paginated by render() (same pages as printing), so copy them as they are.
       Array.prototype.slice.call($("sheets").querySelectorAll(".sheet")).forEach(function (src) {
-        var kids = Array.prototype.slice.call(src.children);
-        var page = null;
-        function fresh(withHead) {
-          page = h("section", { class: "sheet" });
-          stage.append(page);
-          if (withHead) page.append(kids[0].cloneNode(true));
-        }
-        fresh(true);
-        var rest = kids.slice(1);
-        for (var k = 0; k < rest.length; k += 2) {
-          var pair = [rest[k].cloneNode(true), rest[k + 1] ? rest[k + 1].cloneNode(true) : null].filter(Boolean);
-          pair.forEach(function (n) { page.append(n); });
-          if (page.scrollHeight > page.clientHeight + 2 && page.children.length > pair.length) {
-            pair.forEach(function (n) { n.remove(); });
-            fresh(false);
-            pair.forEach(function (n) { page.append(n); });
-          }
-        }
+        stage.append(src.cloneNode(true));
       });
       var imgs = Array.prototype.slice.call(stage.querySelectorAll("img"));
       await Promise.all(imgs.map(function (i) { return i.decode ? i.decode().catch(function () {}) : null; }));
