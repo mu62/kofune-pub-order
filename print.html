@@ -23,6 +23,10 @@ body { margin: 0; color: var(--ink); font-family: var(--f-body); font-weight: 40
 .ctl .seg button[aria-pressed="true"], .ctl .go { background: var(--ink); color: #fff; }
 .ctl .hint { color: var(--mute); font-size: 12px; }
 .ctl p { margin: 0; }
+.ctl button:disabled { opacity: .45; cursor: wait; }
+.dstat { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--mute); }
+.dstat.warn { color: var(--red); font-weight: 700; }
+body.loading #sheets { opacity: .35; }
 
 /* One .sheet = exactly one A4 page. render() paginates (see paginate()), so a sheet never has to flow onto the next printed page. */
 .sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; margin: 12px auto; padding: 9mm 10mm; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .18); }
@@ -88,6 +92,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 @media print {
   html, body { background: #fff; }
   .ctl, .syncrow { display: none !important; }
+  body.loading #sheets { visibility: hidden; }   /* never print the placeholder data while the latest is still loading */
   .sheet { width: 210mm; height: 297mm; overflow: hidden; margin: 0; padding: 9mm 10mm; box-shadow: none; border: 0; page-break-after: always; break-after: page; }
   .sheet:last-of-type { page-break-after: auto; break-after: auto; }
 }
@@ -98,6 +103,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   <button type="button" class="go" id="pdfbtn" hidden>PDFで保存</button>
   <button type="button" id="printbtn">印刷する</button>
   <button type="button" id="savebtn" hidden>印刷用ファイルを保存</button>
+  <p class="dstat" id="dstat" role="status"></p>
   <p class="hint" id="hint">A4・縦。印刷ダイアログで「余白: なし」「背景のグラフィック: オン」にしてください（Ctrl/⌘+P）。</p>
 </div>
 <div id="sheets"></div>
@@ -162,7 +168,25 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     return { S: S, B: B, cats: cats };
   }
 
+  // Start from the last data fetched on this device (if any), else the snapshot built into this file. Either is only a
+  // placeholder: the controls stay disabled until the latest data has been loaded (or loading has failed).
+  var CACHE_KEY = "kofune-print-data-v1", cacheTime = "";
   var M = build(SNAP);
+  try {
+    var cc = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+    if (cc && cc.raw && cc.raw.items) { var cm = build(cc.raw); if (cm.cats.length) { M = cm; cacheTime = cc.t || ""; } }
+  } catch (e) {}
+  function stamp() { return new Date().toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  function setLoading(on, state, t) {
+    document.body.classList.toggle("loading", on);
+    ["printbtn", "pdfbtn", "savebtn"].forEach(function (id) { $(id).disabled = on; });
+    var s = $("dstat");
+    s.className = "dstat" + (!on && state === "fail" ? " warn" : "");
+    if (on) s.textContent = "最新データを読み込み中…（読み込みが終わるまで印刷・PDF保存はできません）";
+    else if (state === "ok") s.textContent = "最新データを表示しています（" + t + " 取得）";
+    else s.textContent = "最新データを取得できませんでした。" + (t ? "前回取得（" + t + "）" : "作成時点") + "のデータを表示しています。再読み込みで再試行できます。";
+  }
+  setLoading(true);
   var state = { lang: "ja" };
   var I18N = {
     ja: { sold: "品切れ", tap: "Tap No.", brewer: "Brewer:", cont: "（続き）", prep: "メニューを準備中です", hint: "A4・縦。「PDFで保存」でPDFをダウンロードできます。印刷するときは「印刷する」から、余白「なし」・背景のグラフィック「オン」にしてください。", print: "印刷する", save: "印刷用ファイルを保存", pdf: "PDFで保存", pdfbusy: "PDFを作成中…" },
@@ -608,18 +632,19 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   var DATA_URL = "https://script.google.com/macros/s/AKfycbxH4vXb6mRrSqTEB-GKg_AU7lrt1kaC5Ta50-3JEB8GHrxrQAggcrcjKaCWNP9_Jf2w/exec";
   (function autoLoad() {
     var ctl = ("AbortController" in window) ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 12000) : null;
     fetch(DATA_URL, { credentials: "omit", cache: "no-store", signal: ctl ? ctl.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
       .then(function (raw) {
-        if (!raw || !raw.categories || !raw.items) return;
+        if (!raw || !raw.categories || !raw.items) throw new Error("data");
         var m = build(raw);
-        if (!m.cats.length) return;
-        if (JSON.stringify(m) === JSON.stringify(M)) return;
-        M = m;
-        render();
+        if (!m.cats.length) throw new Error("empty");
+        var t = stamp();
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: t, raw: raw })); } catch (e) {}
+        if (JSON.stringify(m) !== JSON.stringify(M)) { M = m; render(); }
+        setLoading(false, "ok", t);
       })
-      .catch(function () {})
+      .catch(function () { setLoading(false, "fail", cacheTime); })
       .then(function () { if (timer) clearTimeout(timer); });
   })();
 
