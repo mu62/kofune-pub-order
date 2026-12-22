@@ -71,6 +71,18 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .tapno { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 15mm; padding: 0 3mm 0 0; border-right: 0.6pt solid var(--ink); color: var(--ink); line-height: 1.1; }
 .tapno .lb { font-size: 10pt; font-weight: 400; }
 .tapno .n { font-size: 22pt; font-weight: 700; }
+/* bottle mark (Takeout): brewer's kanji + batch number in a black square, e.g. display_no "睦2" */
+.btl { flex-direction: row; align-self: center; gap: 0.4mm; width: 16mm; min-width: 0; height: 16mm; padding: 0; border: 0; border-radius: 2mm; background: var(--ink); color: #fff; line-height: 1; }
+.btl .k { font-size: 19pt; font-weight: 700; }
+.btl .n { font-size: 21pt; position: relative; top: -0.25mm; }
+.btl.long .k { font-size: 13pt; }
+.btl.long .n { font-size: 14pt; top: 0; }
+/* Takeout has few items: slightly larger type and more air than the Drink / Food pages */
+.sheet.takeout .grid { gap: 9mm 9mm; }
+.sheet.takeout h2 { margin: 7mm 0 6mm; font-size: 17pt; }
+.sheet.takeout .ttl, .sheet.takeout .price { font-size: 13pt; }
+.sheet.takeout .meta { margin-top: 2.5mm; }
+.sheet.takeout .desc { margin-top: 2.5mm; padding-top: 2.5mm; font-size: 10.5pt; line-height: 1.65; }
 .main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1mm; }
 .by { margin: 0; display: flex; gap: 1.5mm; flex-wrap: wrap; align-items: baseline; }
 .by .lb { color: var(--mute); }
@@ -99,6 +111,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 </style>
 
 <div class="ctl">
+  <div class="seg" role="group" aria-label="メニュー"><button type="button" data-menu="main" aria-pressed="true">Drink・Food</button><button type="button" data-menu="takeout" aria-pressed="false">Takeout</button></div>
   <div class="seg" role="group" aria-label="Language"><button type="button" data-lang="ja" aria-pressed="true">日本語</button><button type="button" data-lang="en" aria-pressed="false">English</button></div>
   <button type="button" class="go" id="pdfbtn" hidden>PDFで保存</button>
   <button type="button" id="printbtn">印刷する</button>
@@ -152,6 +165,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   }
   function num(s) { var n = parseFloat(s); return isNaN(n) ? 0 : n; }
   function list(s) { return s ? s.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : []; }
+  var TAKEOUT_ID = "t_kofune";
   function build(raw) {
     var S = {}, B = {};
     rows(raw.settings).forEach(function (r) { S[r.key] = r.value; });
@@ -160,6 +174,11 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     var cats = rows(raw.categories)
       .filter(function (c) { return c.visible.toUpperCase() !== "FALSE"; })
       .sort(function (a, b) { return num(a.sort) - num(b.sort); });
+    // Takeout (retail bottles): same rule as index.html. It is not in the categories sheet and its rows have no item_id,
+    // so that the Discord bot can never touch it.
+    cats = cats.filter(function (c) { return c.category_id !== TAKEOUT_ID; });
+    items = items.filter(function (i) { return i.category_id !== TAKEOUT_ID || !i.item_id; });
+    if (cats.length) cats.push({ category_id: TAKEOUT_ID, menu_type: "takeout", title: S.takeout_title || "KOFUNE Bottle", title_en: S.takeout_title_en || "", unit_note: S.takeout_unit || "750ml" });
     cats.forEach(function (c) {
       c.items = items
         .filter(function (i) { return i.category_id === c.category_id; })
@@ -187,7 +206,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     else s.textContent = "最新データを取得できませんでした。" + (t ? "前回取得（" + t + "）" : "作成時点") + "のデータを表示しています。再読み込みで再試行できます。";
   }
   setLoading(true);
-  var state = { lang: "ja" };
+  var state = { lang: "ja", menu: location.hash === "#takeout" ? "takeout" : "main" };
   var I18N = {
     ja: { sold: "品切れ", tap: "Tap No.", brewer: "Brewer:", cont: "（続き）", prep: "メニューを準備中です", hint: "A4・縦。「PDFで保存」でPDFをダウンロードできます。印刷するときは「印刷する」から、余白「なし」・背景のグラフィック「オン」にしてください。", print: "印刷する", save: "印刷用ファイルを保存", pdf: "PDFで保存", pdfbusy: "PDFを作成中…" },
     en: { sold: "Sold out", tap: "Tap No.", brewer: "Brewer:", cont: "(cont.)", prep: "Menu coming soon", hint: "A4 portrait. Use Save as PDF to download. To print, choose Print with margins set to None and background graphics turned on.", print: "Print", save: "Save print file", pdf: "Save as PDF", pdfbusy: "Creating PDF…" }
@@ -216,12 +235,14 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     var price = h("span", { class: "price" }, yen(it.price));
     var cls = "card" + (rich ? "" : " compact") + (bubbles ? " hasb" : "") + (sold ? " sold" : "");
     if (!rich) return h("article", { class: cls }, bubbles, h("div", { class: "row1" }, ttl, price), desc ? h("p", { class: "desc" }, desc) : null);
+    var btl = /^([^\d\s]+)\s*(\d+)$/.exec(it.display_no || "");
     var meta = h("div", { class: "meta" });
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
     return h("article", { class: cls },
       bubbles,
       h("div", { class: "cardtop" + (it.display_no ? "" : " notap") },
+        btl ? h("div", { class: "tapno btl" + (btl[1].length > 1 ? " long" : "") }, h("span", { class: "k" }, btl[1]), h("span", { class: "n" }, btl[2])) :
         it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null,
         h("div", { class: "main" },
           h("div", { class: "row1" }, ttl, price),
@@ -275,6 +296,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     var n = h("div", { class: "notice", role: "note" });
     [[T(S, "notice_1"), T(S, "notice_1_underline")], [T(S, "notice_2"), T(S, "notice_2_underline")], [T(S, "notice_3"), T(S, "notice_3_underline")]].forEach(function (p, idx) {
       if (!p[0]) return;
+      if (idx === 0 && type === "takeout") return; // notice_1 (one drink per person) is for guests staying in
       var text = p[0].replace(/^[※\s]+/, "");
       var ico = h("span", { class: "nico", "aria-hidden": "true" });
       ico.innerHTML = ICONS[idx] || ICONS[0];
@@ -286,19 +308,20 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     });
     return h("div", { class: "head" },
       h("img", { class: "logo", src: LOGO, alt: S.brand_name || "KOFUNE SAKE BREWERY" }),
-      h("div", { class: "tt" }, h("p", { class: "menu" }, (type === "food" ? "FOOD" : "DRINK") + " MENU"), n));
+      h("div", { class: "tt" }, h("p", { class: "menu" }, ({ food: "FOOD", takeout: "TAKEOUT" }[type] || "DRINK") + " MENU"), n));
   }
 
   function render() {
     document.documentElement.lang = state.lang;
-    document.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-lang") === state.lang ? "true" : "false"); });
+    document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-lang") === state.lang ? "true" : "false"); });
+    document.querySelectorAll("[data-menu]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-menu") === state.menu ? "true" : "false"); });
     $("hint").textContent = L("hint");
     $("printbtn").textContent = L("print");
     $("savebtn").textContent = L("save");
     $("pdfbtn").textContent = L("pdf");
     var box = $("sheets");
     box.textContent = "";
-    ["drink", "food"].forEach(function (t) {
+    (state.menu === "takeout" ? ["takeout"] : ["drink", "food"]).forEach(function (t) {
       var cats = M.cats.filter(function (c) { return c.menu_type === t && c.items.length; });
       if (cats.length) paginate(box, t, cats);
     });
@@ -311,7 +334,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   function paginate(box, type, cats) {
     var page = null;
     function fresh(first) {
-      page = h("section", { class: "sheet" }, first ? headEl(type) : null);
+      page = h("section", { class: "sheet" + (type === "takeout" ? " takeout" : "") }, first ? headEl(type) : null);
       box.append(page);
     }
     function over() { return page.scrollHeight > page.clientHeight + 1; }
@@ -367,7 +390,15 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     });
   }
 
-  document.querySelectorAll(".seg button").forEach(function (b) {
+  document.querySelectorAll("[data-menu]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.menu = b.getAttribute("data-menu");
+      try { history.replaceState(null, "", state.menu === "takeout" ? "#takeout" : location.pathname + location.search); } catch (e) {}
+      render();
+    });
+  });
+  window.addEventListener("hashchange", function () { state.menu = location.hash === "#takeout" ? "takeout" : "main"; render(); });
+  document.querySelectorAll("button[data-lang]").forEach(function (b) {
     b.addEventListener("click", function () {
       state.lang = b.getAttribute("data-lang") === "en" ? "en" : "ja";
       try { localStorage.setItem("kofune-print-lang", state.lang); } catch (e) {}
@@ -396,7 +427,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
           '<title>KOFUNE Menu A4 (' + state.lang + ')</title>' +
           '<style>' + css + '</style></head><body>' + $("sheets").outerHTML +
           '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},700)})<\/script></body></html>';
-        try { await dl.save({ filename: "kofune-menu-A4-" + state.lang + ".html", data: html }); }
+        try { await dl.save({ filename: "kofune-" + (state.menu === "takeout" ? "takeout" : "menu") + "-A4-" + state.lang + ".html", data: html }); }
         catch (e) { if (e && e.code !== "declined") $("hint").textContent = "保存できませんでした。ブラウザの印刷（Ctrl/⌘+P）をお試しください。"; }
       });
     } catch (e) {}
@@ -593,7 +624,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
         vec = await vectorPdf(stage, window.jspdf.jsPDF);
       } catch (ve) { vec = null; window.__verr = String(ve && ve.stack || ve); }
       if (vec) {
-        await dl.save({ filename: "kofune-menu-A4-" + state.lang + ".pdf", data: vec.output("blob") });
+        await dl.save({ filename: "kofune-" + (state.menu === "takeout" ? "takeout" : "menu") + "-A4-" + state.lang + ".pdf", data: vec.output("blob") });
         return;
       }
       // Fallback (a glyph is missing from the embedded font, or vector drawing failed): high-resolution raster pages.
@@ -619,7 +650,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
         if (i) pdf.addPage();
         pdf.addImage(url, "JPEG", 0, 0, 210, 297);
       }
-      await dl.save({ filename: "kofune-menu-A4-" + state.lang + ".pdf", data: pdf.output("blob") });
+      await dl.save({ filename: "kofune-" + (state.menu === "takeout" ? "takeout" : "menu") + "-A4-" + state.lang + ".pdf", data: pdf.output("blob") });
     } catch (e) {
       if (!e || e.code !== "declined") $("hint").textContent = state.lang === "en" ? "Could not create the PDF. Please try Save print file." : "PDFを作成できませんでした。「印刷用ファイルを保存」をお試しください。";
     } finally {
