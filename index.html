@@ -54,8 +54,9 @@ h1 { margin: 0; line-height: 0; }
   background: var(--paper); border-block: 1px solid var(--rule);
 }
 .top .wrap { padding-block: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.6rem; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); border-radius: 999px; padding: 3px; max-width: 360px; width: 100%; margin: 0 auto; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--ink); border-radius: 999px; padding: 3px; max-width: 360px; width: 100%; margin: 0 auto; }
 .tab { background: none; border: 0; border-radius: 999px; padding: 0.35rem 0.5rem; font-weight: 400; letter-spacing: 0.12em; transition: background 0.18s, color 0.18s; }
+.tab[hidden] { display: none; }
 .tab[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 .chips { position: relative; display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .chips::-webkit-scrollbar { display: none; }
@@ -114,6 +115,12 @@ h2 .tag::after { display: none; }
 }
 .tapno .lb { font-size: 0.64rem; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1; }
 .tapno .n { font-size: 2.2rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+/* bottle mark (Takeout): brewer's kanji + batch number side by side, e.g. display_no "睦2" */
+.btl { flex-direction: row; align-self: center; gap: 0.1rem; width: 3.8rem; min-width: 0; aspect-ratio: 1; padding: 0; }
+.btl .k { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+.btl .n { font-size: 1.75rem; font-weight: 700; line-height: 1; }
+.btl.long .k { font-size: 1.1rem; }
+.btl.long .n { font-size: 1.2rem; }
 .main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.35rem; }
 .row1 { display: flex; align-items: baseline; justify-content: space-between; gap: 0.9rem; }
 .ttl { min-width: 0; font-size: 1.2rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
@@ -144,8 +151,9 @@ h2 .tag::after { display: none; }
 .card.compact .ttl { font-weight: 400; }
 
 .card.sold { opacity: 0.6; }
+.card.sold .nm { margin-right: 0.6rem; }
 .card.sold .ttl .nm, .card.sold .price { text-decoration: line-through; text-decoration-thickness: 1px; }
-.soldtag { margin-left: 0.6rem; font-size: 0.72rem; letter-spacing: 0.1em; color: var(--mute); }
+.soldtag { display: inline-block; white-space: nowrap; font-size: 0.72rem; letter-spacing: 0.1em; color: var(--mute); }
 
 .syncrow { margin-top: 2.5rem; text-align: center; font-size: 0.78rem; color: var(--mute); }
 .syncrow button { background: none; border: 1px solid var(--rule); border-radius: 999px; padding: 0.2rem 0.9rem; color: var(--mute); }
@@ -208,6 +216,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     <nav class="seg" role="tablist" aria-label="メニューの切り替え">
       <button class="tab" role="tab" id="tab-drink" data-tab="drink" aria-selected="true">Drink</button>
       <button class="tab" role="tab" id="tab-food" data-tab="food" aria-selected="false">Food</button>
+      <button class="tab" role="tab" id="tab-takeout" data-tab="takeout" aria-selected="false" hidden>Takeout</button>
     </nav>
     <div class="chips" id="chips" aria-label="カテゴリへ移動"></div>
   </div>
@@ -265,6 +274,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
   }
   function num(s) { var n = parseFloat(s); return isNaN(n) ? 0 : n; }
   function list(s) { return s ? s.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : []; }
+  var TAKEOUT_ID = "t_kofune";
   function build(raw) {
     var S = {}, B = {};
     rows(raw.settings).forEach(function (r) { S[r.key] = r.value; });
@@ -273,6 +283,11 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     var cats = rows(raw.categories)
       .filter(function (c) { return c.visible.toUpperCase() !== "FALSE"; })
       .sort(function (a, b) { return num(a.sort) - num(b.sort); });
+    // Takeout (retail bottles) is defined here, not in the categories sheet, and its rows have no item_id:
+    // the Discord bot only handles rows with an item_id and listed categories, so it can never touch Takeout.
+    cats = cats.filter(function (c) { return c.category_id !== TAKEOUT_ID; });
+    if (cats.length) cats.push({ category_id: TAKEOUT_ID, menu_type: "takeout", title: S.takeout_title || "KOFUNE Bottle", title_en: S.takeout_title_en || "", unit_note: S.takeout_unit || "750ml" });
+    items = items.filter(function (i) { return i.category_id !== TAKEOUT_ID || !i.item_id; });
     cats.forEach(function (c) {
       c.items = items
         .filter(function (i) { return i.category_id === c.category_id; })
@@ -297,7 +312,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
   function L(k) { return I18N[state.lang][k]; }
   // Japanese is the master column; <key>_en holds the English text (falls back to Japanese when empty).
   function T(o, k) { return (state.lang === "en" && o[k + "_en"]) ? o[k + "_en"] : (o[k] || ""); }
-  function yen(p) { return (M.S.currency || "¥") + num(p).toLocaleString("ja-JP"); }
+  function yen(p) { if (p == null || p === "") return "—"; return (M.S.currency || "¥") + num(p).toLocaleString("ja-JP"); }
   var TAGCLS = { "アップサイクル": "up" }; // 2 patterns only: red (default) and green
   function tagEl(id) {
     var b = M.B[id];
@@ -322,6 +337,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
 
     if (!rich) return h("article", { class: "card compact" + (bubbles ? " hasb" : "") + (sold ? " sold" : "") }, bubbles, h("div", { class: "row1" }, ttl, price));
 
+    var btl = /^([^\d\s]+)\s*(\d+)$/.exec(it.display_no || "");
     var meta = h("div", { class: "meta" });
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
@@ -329,6 +345,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     var card = h("article", { class: "card" + (bubbles ? " hasb" : "") + (sold ? " sold" : "") },
       bubbles,
       h("div", { class: "cardtop" + (it.display_no ? "" : " notap") },
+        btl ? h("div", { class: "tapno btl" + (btl[1].length > 1 ? " long" : "") }, h("span", { class: "k" }, btl[1]), h("span", { class: "n" }, btl[2])) :
         it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null,
         h("div", { class: "main" },
   h("div", { class: "row1" }, ttl, price),
@@ -336,7 +353,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
       meta.childNodes.length ? meta : null
     );
     if (hasDesc) {
-      var did = "d-" + it.item_id;
+      var did = "d-" + (it.item_id || "t-" + it.product_id);
       var more = h("button", { class: "more", type: "button", "aria-expanded": "false", "aria-controls": did },
         h("span", { class: "mt" }, L("more")), h("span", { class: "car", "aria-hidden": "true" }, "▾"));
       card.classList.add("tappable");
@@ -378,7 +395,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     });
     return sec;
   }
-  var BY_BREWER = { sake_more: true };
+  var BY_BREWER = { sake_more: true, t_kofune: true };
 
   // ---- chips + scroll spy ---------------------------------------------------
   var activeId = null, lock = false, lockTimer = null, ticking = false;
@@ -486,6 +503,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     ];
     [[T(S, "notice_1"), T(S, "notice_1_underline")], [T(S, "notice_2"), T(S, "notice_2_underline")], [T(S, "notice_3"), T(S, "notice_3_underline")]].forEach(function (p, idx) {
       if (!p[0]) return;
+      if (idx === 0 && state.tab === "takeout") return; // notice_1 (one drink per person) is for guests staying in
       var text = p[0].replace(/^[※\s]+/, "");
       var ico = h("span", { class: "nico", "aria-hidden": "true" });
       ico.innerHTML = ICONS[idx] || ICONS[0];
@@ -500,9 +518,17 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
       if (/^#[0-9a-f]{6}$/i.test(S[p[0]] || "")) r.setProperty(p[1], S[p[0]]);
     });
   }
+  // Takeout (retail bottles) appears only while the sheet has something to show in a menu_type "takeout" category.
+  var TABS = ["drink", "food", "takeout"];
+  function hasTab(t) {
+    if (t !== "takeout") return TABS.indexOf(t) >= 0;
+    return M.cats.some(function (c) { return c.menu_type === t && c.items.length; });
+  }
   function renderTabs() {
-    ["drink", "food"].forEach(function (t) {
+    if (!hasTab(state.tab)) state.tab = "drink";
+    TABS.forEach(function (t) {
       var b = $("tab-" + t);
+      b.hidden = !hasTab(t);
       b.setAttribute("aria-selected", state.tab === t ? "true" : "false");
       b.tabIndex = state.tab === t ? 0 : -1;
     });
@@ -597,7 +623,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     ra.innerHTML = ST; ra.append(L("rv"));
     bar.append(ia, ra);
   }
-  function renderAll() { renderHead(); renderTabs(); renderMenu(); renderBar(); }
+  function renderAll() { renderTabs(); renderHead(); renderMenu(); renderBar(); }
 
   // After switching tabs, bring the top of the list back under the sticky nav (only if scrolled past it).
   function toListTop() {
@@ -605,24 +631,25 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     if (window.scrollY > y) window.scrollTo(0, Math.max(0, y));
   }
   function go(tab) {
-    state.tab = tab === "food" ? "food" : "drink";
+    state.tab = hasTab(tab) ? tab : "drink";
     try { if (location.hash.slice(1) !== state.tab) location.hash = state.tab; } catch (e) {}
-    renderTabs(); renderMenu(); toListTop();
+    renderTabs(); renderHead(); renderMenu(); toListTop();
   }
-  function fromHash() { return location.hash.slice(1) === "food" ? "food" : "drink"; }
+  function fromHash() { var t = location.hash.slice(1); return hasTab(t) ? t : "drink"; }
 
   document.querySelectorAll(".tab").forEach(function (b) {
     b.addEventListener("click", function () { go(b.getAttribute("data-tab")); });
     b.addEventListener("keydown", function (e) {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        var t = state.tab === "drink" ? "food" : "drink";
+        var on = TABS.filter(hasTab);
+        var t = on[(on.indexOf(state.tab) + (e.key === "ArrowRight" ? 1 : on.length - 1)) % on.length];
         go(t); $("tab-" + t).focus();
       }
     });
   });
   window.addEventListener("hashchange", function () {
     var t = fromHash();
-    if (t !== state.tab) { state.tab = t; renderTabs(); renderMenu(); toListTop(); }
+    if (t !== state.tab) { state.tab = t; renderTabs(); renderHead(); renderMenu(); toListTop(); }
   });
   if ("ResizeObserver" in window) {
     new ResizeObserver(function () { document.documentElement.style.setProperty("--hdr", $("top").offsetHeight + "px"); }).observe($("top"));
@@ -662,6 +689,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(raw)); } catch (e) {}
         if (JSON.stringify(m) === JSON.stringify(M)) return;
         M = m;
+        state.tab = fromHash();
         renderAll();
         document.documentElement.style.setProperty("--hdr", $("top").offsetHeight + "px");
       })
