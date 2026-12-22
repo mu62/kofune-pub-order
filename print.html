@@ -81,6 +81,8 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .sheet.takeout .grid { gap: 9mm 9mm; }
 .sheet.takeout h2 { margin: 7mm 0 6mm; font-size: 17pt; }
 .sheet.takeout .ttl, .sheet.takeout .price { font-size: 13pt; }
+.sheet.takeout .subh { margin-bottom: 4.5mm; }
+.sheet.takeout .grid + .subh { margin-top: 9mm; }
 .sheet.takeout .meta { margin-top: 2.5mm; }
 .sheet.takeout .desc { margin-top: 2.5mm; padding-top: 2.5mm; font-size: 10.5pt; line-height: 1.65; }
 .main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1mm; }
@@ -260,7 +262,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     return head;
   }
   // Categories listed here are grouped by brewer (producer): a small "Brewer: name" heading per group, in order of first appearance.
-  var BY_BREWER = { sake_more: true };
+  var BY_BREWER = { sake_more: true, t_kofune: true };
   function subHead(name) {
     return h("p", { class: "subh" }, h("span", { class: "lb" }, L("brewer")), h("b", null, name));
   }
