@@ -1,4 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <title>KOFUNE メニュー</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -306,8 +308,8 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
   if (!M) M = build(SNAP);
   var state = { tab: "drink", lang: "ja" };
   var I18N = {
-    ja: { sold: "品切れ", more: "説明を読む", close: "閉じる", tap: "Tap No.", brewer: "Brewer:", prep: "メニューを準備中です", nav: "メニューの切り替え", cats: "カテゴリへ移動", info: "お知らせ", go: "詳しく見る ›", ig: "Instagram", igl: "Instagramをフォロー", rv: "口コミを書く", rvl: "Googleマップで口コミを書く" },
-    en: { sold: "Sold out", more: "Read more", close: "Close", tap: "Tap No.", brewer: "Brewer:", prep: "Menu coming soon", nav: "Switch menu", cats: "Jump to category", info: "News", go: "Details ›", ig: "Instagram", igl: "Follow on Instagram", rv: "Review", rvl: "Write a Google review" }
+    ja: { sold: "品切れ", more: "説明を読む", close: "閉じる", tap: "Tap No.", brewer: "Brewer:", prep: "メニューを準備中です", wait: "メニューを読み込んでいます…", fail: "メニューを読み込めませんでした。", retry: "もう一度読み込む", nav: "メニューの切り替え", cats: "カテゴリへ移動", info: "お知らせ", go: "詳しく見る ›", ig: "Instagram", igl: "Instagramをフォロー", rv: "口コミを書く", rvl: "Googleマップで口コミを書く" },
+    en: { sold: "Sold out", more: "Read more", close: "Close", tap: "Tap No.", brewer: "Brewer:", prep: "Menu coming soon", wait: "Loading the menu…", fail: "Could not load the menu.", retry: "Try again", nav: "Switch menu", cats: "Jump to category", info: "News", go: "Details ›", ig: "Instagram", igl: "Follow on Instagram", rv: "Review", rvl: "Write a Google review" }
   };
   function L(k) { return I18N[state.lang][k]; }
   // Japanese is the master column; <key>_en holds the English text (falls back to Japanese when empty).
@@ -518,11 +520,14 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
       if (/^#[0-9a-f]{6}$/i.test(S[p[0]] || "")) r.setProperty(p[1], S[p[0]]);
     });
   }
-  // Takeout (retail bottles) appears only while the sheet has something to show in a menu_type "takeout" category.
+  // Takeout (retail bottles) is hidden only when the latest data says there is nothing to show. Until that data has arrived
+  // (first visit: the built-in snapshot has no Takeout) the tab stays visible and its panel says "loading".
+  var live = false, loadFailed = false, loadMenu = null;
   var TABS = ["drink", "food", "takeout"];
+  function hasTakeout() { return M.cats.some(function (c) { return c.menu_type === "takeout" && c.items.length; }); }
   function hasTab(t) {
     if (t !== "takeout") return TABS.indexOf(t) >= 0;
-    return M.cats.some(function (c) { return c.menu_type === t && c.items.length; });
+    return !live || hasTakeout();
   }
   function renderTabs() {
     if (!hasTab(state.tab)) state.tab = "drink";
@@ -539,7 +544,11 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     var menu = $("menu");
     menu.textContent = "";
     cats.forEach(function (c) { menu.append(sectionEl(c)); });
-    if (!cats.length) menu.append(h("p", { class: "notice" }, "メニューを準備中です"));
+    if (!cats.length) {
+      var waiting = state.tab === "takeout" && !live;
+      menu.append(h("p", { class: "notice", role: "status" }, L(!waiting ? "prep" : loadFailed ? "fail" : "wait")));
+      if (waiting && loadFailed) menu.append(h("p", { class: "notice" }, h("button", { class: "cchip", type: "button", onclick: function () { loadMenu(); } }, L("retry"))));
+    }
     setupChips(cats);
   }
   // ---- announcements + Instagram / Google review links ------------------------
@@ -677,24 +686,50 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
 
   // ---- automatic update from the master spreadsheet (via the Apps Script data window) ----
   // The page opens instantly with the last known menu, then swaps in the latest data if it differs.
+  // Slow or failed requests are retried, and again when the phone comes back online or the page is reopened.
   (function autoLoad() {
-    var ctl = ("AbortController" in window) ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : null;
-    fetch(DATA_URL, { credentials: "omit", cache: "no-store", signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
-      .then(function (raw) {
-        if (!raw || !raw.categories || !raw.items) return;
-        var m = build(raw);
-        if (!m.cats.length) return;
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(raw)); } catch (e) {}
-        if (JSON.stringify(m) === JSON.stringify(M)) return;
-        M = m;
-        state.tab = fromHash();
-        renderAll();
-        document.documentElement.style.setProperty("--hdr", $("top").offsetHeight + "px");
-      })
-      .catch(function () {})
-      .then(function () { if (timer) clearTimeout(timer); });
+    var WAITS = [1000, 3000, 6000], TIMEOUT = 20000, busy = false;
+    function waitingTakeout() { return state.tab === "takeout" && !hasTakeout(); }
+    function attempt() {
+      var ctl = ("AbortController" in window) ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, TIMEOUT) : null;
+      function stop() { if (timer) clearTimeout(timer); }
+      return fetch(DATA_URL, { credentials: "omit", cache: "no-store", signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
+        .then(function (raw) {
+          stop();
+          if (!raw || !raw.categories || !raw.items) throw new Error("data");
+          var m = build(raw);
+          if (!m.cats.length) throw new Error("empty");
+          return { raw: raw, m: m };
+        }, function (e) { stop(); throw e; });
+    }
+    function apply(d) {
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(d.raw)); } catch (e) {}
+      var same = JSON.stringify(d.m) === JSON.stringify(M);
+      live = true;
+      if (same && hasTakeout()) return;
+      M = d.m;
+      state.tab = fromHash();
+      renderAll();
+      document.documentElement.style.setProperty("--hdr", $("top").offsetHeight + "px");
+    }
+    function run(n) {
+      attempt().then(function (d) { busy = false; apply(d); }, function () {
+        if (n < WAITS.length) { setTimeout(function () { run(n + 1); }, WAITS[n]); return; }
+        busy = false; loadFailed = true;
+        if (waitingTakeout()) renderMenu();
+      });
+    }
+    loadMenu = function () {
+      if (busy || live) return;
+      busy = true; loadFailed = false;
+      if (waitingTakeout()) renderMenu();
+      run(0);
+    };
+    window.addEventListener("online", loadMenu);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) loadMenu(); });
+    loadMenu();
   })();
 
   // ---- optional live sync from the master spreadsheet (viewers with a Google Sheets connector) ----
