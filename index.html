@@ -123,6 +123,17 @@ h2 .tag::after { display: none; }
 .btl .n { font-size: 1.75rem; font-weight: 700; line-height: 1; }
 .btl.long .k { font-size: 1.1rem; }
 .btl.long .n { font-size: 1.2rem; }
+/* bottle photo (Takeout): photo on the left with the bottle mark on its corner, text on the right */
+.withph { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 1rem; align-items: stretch; }
+.phbody { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.ph { position: relative; aspect-ratio: 4 / 7; align-self: start; border-radius: 8px; overflow: hidden; background: var(--tint); }
+.ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ph .btl { position: absolute; left: 0; top: 0; width: 2.7rem; border-radius: 8px 0 8px 0; }
+.ph .btl .k { font-size: 1.15rem; }
+.ph .btl .n { font-size: 1.25rem; }
+.ph .btl.long .k { font-size: 0.8rem; }
+.ph .btl.long .n { font-size: 0.9rem; }
+.withph .row1 { flex-direction: column; gap: 0.15rem; }
 .main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.35rem; }
 .row1 { display: flex; align-items: baseline; justify-content: space-between; gap: 0.9rem; }
 .ttl { min-width: 0; font-size: 1.2rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
@@ -322,6 +333,55 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     return h("span", { class: "tag " + (TAGCLS[id] || "red") }, lab);
   }
 
+  // ---- bottle photos (Takeout) ---------------------------------------------------
+  // Photos come from the online shop (Shopify): the main photo of the product whose SKU equals the item's product_id,
+  // so a bottle added to the shop gets its photo here by itself. PHOTOS is the starting set, used until (or if ever) the shop
+  // does not answer; the shop's latest answer is kept in the browser. An item without a photo keeps the plain card.
+  var SHOP_URL = "https://62sake.myshopify.com/api/2026-10/graphql.json";
+  var PHOTO_KEY = "kofune-menu-photos-v1";
+  var CDN = "https://cdn.shopify.com/s/files/1/0617/7528/2370/files/";
+  var PHOTOS = {
+    "直1_通常_750ml": CDN + "YUG0751.jpg?v=1771482360",
+    "直4_通常_750ml": CDN + "naoya4_pro.jpg?v=1798422694",
+    "直5_通常_750ml": CDN + "naoya5_pro.jpg?v=1798422694",
+    "直6_通常_750ml": CDN + "naoya6_pro.jpg?v=1798422694",
+    "睦2_通常_750ml": CDN + "PXL_20260619_042940551.PORTRAIT.jpg?v=1783680129",
+    "睦3_通常_750ml": CDN + "mutsu3_750ml.jpg?v=1797930682",
+    "開2_通常_750ml": CDN + "kai2_pro.jpg?v=1798422694",
+    "開3_通常_750ml": CDN + "kai3_pro.jpg?v=1798422694"
+  };
+  var badPhoto = {};
+  function addPhotos(o) {
+    var changed = false;
+    Object.keys(o || {}).forEach(function (k) {
+      if (!/^https:\/\/cdn\.shopify\.com\//.test(o[k]) || PHOTOS[k] === o[k]) return;
+      PHOTOS[k] = o[k]; changed = true;
+    });
+    return changed;
+  }
+  try { addPhotos(JSON.parse(localStorage.getItem(PHOTO_KEY) || "null")); } catch (e) {}
+  function photoOf(it) {
+    var u = it.category_id === TAKEOUT_ID ? PHOTOS[it.product_id] : "";
+    if (!u || badPhoto[u]) return "";
+    return u + (u.indexOf("?") < 0 ? "?" : "&") + "width=400";
+  }
+  function loadPhotos() {
+    var q = "{ products(first: 100, sortKey: CREATED_AT, reverse: true) { nodes { featuredImage { url } variants(first: 1) { nodes { sku } } } } }";
+    fetch(SHOP_URL, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q }) })
+      .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
+      .then(function (d) {
+        var got = {};
+        d.data.products.nodes.forEach(function (p) {
+          var v = p.variants.nodes[0];
+          if (v && v.sku && p.featuredImage && !got[v.sku]) got[v.sku] = p.featuredImage.url;
+        });
+        if (!addPhotos(got)) return;
+        try { localStorage.setItem(PHOTO_KEY, JSON.stringify(got)); } catch (e) {}
+        if (state.tab === "takeout") renderMenu();
+      })
+      .catch(function () {}); // the photos already known stay
+  }
+
   // ---- cards ------------------------------------------------------------------
   function cardEl(it, grouped) {
     var sold = it.status === "sold_out";
@@ -344,16 +404,26 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
 
-    var card = h("article", { class: "card" + (bubbles ? " hasb" : "") + (sold ? " sold" : "") },
-      bubbles,
-      h("div", { class: "cardtop" + (it.display_no ? "" : " notap") },
-        btl ? h("div", { class: "tapno btl" + (btl[1].length > 1 ? " long" : "") }, h("span", { class: "k" }, btl[1]), h("span", { class: "n" }, btl[2])) :
-        it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null,
-        h("div", { class: "main" },
-  h("div", { class: "row1" }, ttl, price),
-          it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null)),
-      meta.childNodes.length ? meta : null
-    );
+    var mark = btl ? h("div", { class: "tapno btl" + (btl[1].length > 1 ? " long" : "") }, h("span", { class: "k" }, btl[1]), h("span", { class: "n" }, btl[2])) :
+      it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null;
+    var main = h("div", { class: "main" },
+      h("div", { class: "row1" }, ttl, price),
+      it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null);
+    if (!meta.childNodes.length) meta = null;
+    var photo = photoOf(it), body = null;
+    var card = h("article", { class: "card" + (bubbles ? " hasb" : "") + (sold ? " sold" : "") }, bubbles);
+    if (photo) {
+      var img = h("img", { alt: T(it, "name"), loading: "lazy", decoding: "async", onerror: function () {
+        badPhoto[PHOTOS[it.product_id]] = true;
+        card.replaceWith(cardEl(it, grouped)); // photo unavailable: back to the plain card
+      } });
+      img.src = photo;
+      body = h("div", { class: "phbody" }, main, meta);
+      card.append(h("div", { class: "withph" }, h("div", { class: "ph" }, img, mark), body));
+    } else {
+      card.append(h("div", { class: "cardtop" + (mark ? "" : " notap") }, mark || "", main));
+      if (meta) card.append(meta);
+    }
     if (hasDesc) {
       var did = "d-" + (it.item_id || "t-" + it.product_id);
       var more = h("button", { class: "more", type: "button", "aria-expanded": "false", "aria-controls": did },
@@ -367,7 +437,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
         more.setAttribute("aria-expanded", open ? "true" : "false");
         more.querySelector(".mt").textContent = open ? L("close") : L("more");
       });
-      card.append(h("div", { class: "acts" }, more));
+      (body || card).append(h("div", { class: "acts" }, more));
       card.append(h("div", { class: "drop", id: did }, h("div", { class: "dropin" }, h("p", { class: "desc" }, desc))));
     }
     return card;
@@ -727,6 +797,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
       if (waitingTakeout()) renderMenu();
       run(0);
     };
+    loadPhotos();
     window.addEventListener("online", loadMenu);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) loadMenu(); });
     loadMenu();
