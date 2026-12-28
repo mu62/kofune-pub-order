@@ -392,7 +392,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
 
-    // Takeout bottles have a display_no (e.g. "睦2") too, but it is shown only on the A4 print page.
+    // Takeout bottles have a display_no (e.g. "睦2") too, but it is not shown.
     var mark = it.display_no && it.category_id !== TAKEOUT_ID ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null;
     var main = h("div", { class: "main" },
       h("div", { class: "row1" }, ttl, price),

@@ -71,12 +71,6 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .tapno { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 15mm; padding: 0 3mm 0 0; border-right: 0.6pt solid var(--ink); color: var(--ink); line-height: 1.1; }
 .tapno .lb { font-size: 10pt; font-weight: 400; }
 .tapno .n { font-size: 22pt; font-weight: 700; }
-/* bottle mark (Takeout): brewer's kanji + batch number in a black square, e.g. display_no "睦2" */
-.btl { flex-direction: row; align-self: center; gap: 0.4mm; width: 16mm; min-width: 0; height: 16mm; padding: 0; border: 0; border-radius: 2mm; background: var(--ink); color: #fff; line-height: 1; }
-.btl .k { font-size: 19pt; font-weight: 700; }
-.btl .n { font-size: 21pt; position: relative; top: -0.25mm; }
-.btl.long .k { font-size: 13pt; }
-.btl.long .n { font-size: 14pt; top: 0; }
 /* Takeout has few items: slightly larger type and more air than the Drink / Food pages */
 .sheet.takeout .grid { gap: 9mm 9mm; }
 .sheet.takeout h2 { margin: 7mm 0 6mm; font-size: 17pt; }
@@ -237,15 +231,14 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     var price = h("span", { class: "price" }, yen(it.price));
     var cls = "card" + (rich ? "" : " compact") + (bubbles ? " hasb" : "") + (sold ? " sold" : "");
     if (!rich) return h("article", { class: cls }, bubbles, h("div", { class: "row1" }, ttl, price), desc ? h("p", { class: "desc" }, desc) : null);
-    var btl = /^([^\d\s]+)\s*(\d+)$/.exec(it.display_no || "");
+    var no = it.category_id === TAKEOUT_ID ? "" : it.display_no; // Takeout bottles show no mark (e.g. "睦2")
     var meta = h("div", { class: "meta" });
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
     return h("article", { class: cls },
       bubbles,
-      h("div", { class: "cardtop" + (it.display_no ? "" : " notap") },
-        btl ? h("div", { class: "tapno btl" + (btl[1].length > 1 ? " long" : "") }, h("span", { class: "k" }, btl[1]), h("span", { class: "n" }, btl[2])) :
-        it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null,
+      h("div", { class: "cardtop" + (no ? "" : " notap") },
+        no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, no)) : null,
         h("div", { class: "main" },
           h("div", { class: "row1" }, ttl, price),
           it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null)),
