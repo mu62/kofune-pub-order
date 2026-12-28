@@ -79,6 +79,10 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
 .sheet.takeout .grid + .subh { margin-top: 9mm; }
 .sheet.takeout .meta { margin-top: 2.5mm; }
 .sheet.takeout .desc { margin-top: 2.5mm; padding-top: 2.5mm; font-size: 10.5pt; line-height: 1.65; }
+/* bottle photo (Takeout): photo on the left, name / price / ingredients on the right, description underneath */
+.withph { display: grid; grid-template-columns: 29mm minmax(0, 1fr); gap: 4.5mm; align-items: center; }
+.photo { display: block; width: 29mm; height: 50.75mm; object-fit: cover; border-radius: 2mm; }
+.withph .row1 { flex-direction: column; gap: 0.5mm; }
 .main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1mm; }
 .by { margin: 0; display: flex; gap: 1.5mm; flex-wrap: wrap; align-items: baseline; }
 .by .lb { color: var(--mute); }
@@ -217,6 +221,61 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     return h("span", { class: "tag " + (TAGCLS[id] || "") }, b ? T(b, "label") : id);
   }
 
+  // ---- bottle photos (Takeout): same source and same starting set as index.html ----
+  var SHOP_URL = "https://62sake.myshopify.com/api/2026-10/graphql.json";
+  var PHOTO_KEY = "kofune-menu-photos-v1";
+  var CDN = "https://cdn.shopify.com/s/files/1/0617/7528/2370/files/";
+  var PHOTOS = {
+    "直1_通常_750ml": CDN + "YUG0751.jpg?v=1771482360",
+    "直4_通常_750ml": CDN + "naoya4_pro.jpg?v=1798422694",
+    "直5_通常_750ml": CDN + "naoya5_pro.jpg?v=1798422694",
+    "直6_通常_750ml": CDN + "naoya6_pro.jpg?v=1798422694",
+    "睦2_通常_750ml": CDN + "mutsu2_pro.jpg?v=1798424642",
+    "睦3_通常_750ml": CDN + "mutsu3_pro.jpg?v=1798424642",
+    "開2_通常_750ml": CDN + "kai2_pro.jpg?v=1798422694",
+    "開3_通常_750ml": CDN + "kai3_pro.jpg?v=1798422694"
+  };
+  var badPhoto = {};
+  function addPhotos(o) {
+    var changed = false;
+    Object.keys(o || {}).forEach(function (k) {
+      if (!/^https:\/\/cdn\.shopify\.com\//.test(o[k]) || PHOTOS[k] === o[k]) return;
+      PHOTOS[k] = o[k]; changed = true;
+    });
+    return changed;
+  }
+  try { addPhotos(JSON.parse(localStorage.getItem(PHOTO_KEY) || "null")); } catch (e) {}
+  function photoOf(it) {
+    var u = it.category_id === TAKEOUT_ID ? PHOTOS[it.product_id] : "";
+    if (!u || badPhoto[u]) return "";
+    return u + (u.indexOf("?") < 0 ? "?" : "&") + "width=600&height=1050&crop=center"; // 29 mm wide at about 500 dpi
+  }
+  // Resolves to true when the shop has a photo that was not known yet. Never rejects, and gives up after 8 seconds.
+  function loadPhotos() {
+    var q = "{ products(first: 100, sortKey: CREATED_AT, reverse: true) { nodes { featuredImage { url } variants(first: 1) { nodes { sku } } } } }";
+    var got = fetch(SHOP_URL, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q }) })
+      .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
+      .then(function (d) {
+        var got = {};
+        d.data.products.nodes.forEach(function (p) {
+          var v = p.variants.nodes[0];
+          if (v && v.sku && p.featuredImage && !got[v.sku]) got[v.sku] = p.featuredImage.url;
+        });
+        if (!addPhotos(got)) return false;
+        try { localStorage.setItem(PHOTO_KEY, JSON.stringify(got)); } catch (e) {}
+        return true;
+      })
+      .catch(function () { return false; });
+    return Promise.race([got, new Promise(function (res) { setTimeout(res, 8000, false); })]);
+  }
+  // Resolves when every photo on the sheets has loaded or failed (at most 10 seconds), so that nothing is printed half-loaded.
+  function photosReady() {
+    var all = Promise.all(Array.prototype.map.call(document.querySelectorAll("#sheets .photo"), function (i) {
+      return i.complete ? null : new Promise(function (res) { i.addEventListener("load", res); i.addEventListener("error", res); });
+    }));
+    return Promise.race([all, new Promise(function (res) { setTimeout(res, 10000); })]);
+  }
+
   function cardEl(it, grouped) {
     var sold = it.status === "sold_out";
     var ings = T(it, "ingredients").split("/").map(function (s) { return s.trim(); }).filter(Boolean);
@@ -235,15 +294,28 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     var meta = h("div", { class: "meta" });
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
+    if (!meta.childNodes.length) meta = null;
+    var main = h("div", { class: "main" },
+      h("div", { class: "row1" }, ttl, price),
+      it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null);
+    var descEl = desc ? h("p", { class: "desc" }, desc) : null;
+    var photo = photoOf(it);
+    if (photo) {
+      var img = h("img", { class: "photo", alt: T(it, "name"), crossorigin: "anonymous", onerror: function () {
+        if (badPhoto[PHOTOS[it.product_id]]) return;
+        badPhoto[PHOTOS[it.product_id]] = true;
+        render(); // photo unavailable: lay the pages out again without it
+      } });
+      img.src = photo;
+      return h("article", { class: cls }, bubbles, h("div", { class: "withph" }, img, h("div", null, main, meta)), descEl);
+    }
     return h("article", { class: cls },
       bubbles,
       h("div", { class: "cardtop" + (no ? "" : " notap") },
         no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, no)) : null,
-        h("div", { class: "main" },
-          h("div", { class: "row1" }, ttl, price),
-          it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null)),
-      meta.childNodes.length ? meta : null,
-      desc ? h("p", { class: "desc" }, desc) : null
+        main),
+      meta,
+      descEl
     );
   }
 
@@ -400,7 +472,7 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
       render();
     });
   });
-  $("printbtn").addEventListener("click", function () { try { window.print(); } catch (e) {} });
+  $("printbtn").addEventListener("click", function () { photosReady().then(function () { try { window.print(); } catch (e) {} }); });
   // The preview frame may block window.print(); a saved standalone file prints from a normal browser tab.
   (async function () {
     try {
@@ -450,6 +522,19 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
     cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h);
     cx.drawImage(img, 0, 0, w, h);
     return cv.toDataURL("image/jpeg", 0.95);
+  }
+  // Bottle photo as it looks on the page: cropped to its box, with rounded corners on white.
+  function photoUrl(img, w, h, rad) {
+    var cv = document.createElement("canvas"), W = 600, H = Math.round(W * h / w), R = rad * W / w;
+    cv.width = W; cv.height = H;
+    var cx = cv.getContext("2d");
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H);
+    cx.beginPath(); cx.moveTo(R, 0);
+    cx.arcTo(W, 0, W, H, R); cx.arcTo(W, H, 0, H, R); cx.arcTo(0, H, 0, 0, R); cx.arcTo(0, 0, W, 0, R);
+    cx.closePath(); cx.clip();
+    var sc = Math.max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
+    cx.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
+    return cv.toDataURL("image/jpeg", 0.9);
   }
   function rgba(s) {
     var m = /rgba?\(([^)]+)\)/.exec(s || "");
@@ -533,7 +618,9 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
             var ps = getComputedStyle(el, "::after"), pw = parseFloat(ps.width);
             if (pw > 0) { fill({ r: 0, g: 0, b: 0 }); pdf.rect(X(r.right - pw), Y(r.top + r.height / 2) - 0.088, pw * k, 0.176, "F"); }
           }
-          if (el.tagName === "IMG") pdf.addImage(logoUrl, "JPEG", X(r.left), Y(r.top), r.width * k, r.height * k);
+          if (el.classList.contains("photo")) {
+            if (el.naturalWidth) pdf.addImage(photoUrl(el, r.width, r.height, parseFloat(cs.borderTopLeftRadius) || 0), "JPEG", X(r.left), Y(r.top), r.width * k, r.height * k);
+          } else if (el.tagName === "IMG") pdf.addImage(logoUrl, "JPEG", X(r.left), Y(r.top), r.width * k, r.height * k);
           if (el.tagName.toLowerCase() === "svg") { // the two notice icons
             var u = r.width / 24 * k, ox = X(r.left), oy = Y(r.top);
             var P = function (x, y) { return [ox + x * u, oy + y * u]; };
@@ -659,6 +746,11 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
   (function autoLoad() {
     var ctl = ("AbortController" in window) ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 12000) : null;
+    var photos = loadPhotos();
+    // Printing is enabled only after the photos are in place too.
+    function finish(state, t) {
+      return photos.then(function (more) { if (more) render(); return photosReady(); }).then(function () { setLoading(false, state, t); });
+    }
     fetch(DATA_URL, { credentials: "omit", cache: "no-store", signal: ctl ? ctl.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
       .then(function (raw) {
@@ -668,9 +760,9 @@ h2::after { content: ""; flex: 1; height: 0.5pt; background: var(--ink); align-s
         var t = stamp();
         try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: t, raw: raw })); } catch (e) {}
         if (JSON.stringify(m) !== JSON.stringify(M)) { M = m; render(); }
-        setLoading(false, "ok", t);
+        return finish("ok", t);
       })
-      .catch(function () { setLoading(false, "fail", cacheTime); })
+      .catch(function () { return finish("fail", cacheTime); })
       .then(function () { if (timer) clearTimeout(timer); });
   })();
 
