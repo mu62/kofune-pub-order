@@ -117,22 +117,11 @@ h2 .tag::after { display: none; }
 }
 .tapno .lb { font-size: 0.64rem; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1; }
 .tapno .n { font-size: 2.2rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
-/* bottle mark (Takeout): brewer's kanji + batch number side by side, e.g. display_no "睦2" */
-.btl { flex-direction: row; align-self: center; gap: 0.1rem; width: 3.8rem; min-width: 0; aspect-ratio: 1; padding: 0; }
-.btl .k { font-size: 1.6rem; font-weight: 700; line-height: 1; }
-.btl .n { font-size: 1.75rem; font-weight: 700; line-height: 1; }
-.btl.long .k { font-size: 1.1rem; }
-.btl.long .n { font-size: 1.2rem; }
-/* bottle photo (Takeout): photo on the left with the bottle mark on its corner, text on the right */
+/* bottle photo (Takeout): photo on the left, text on the right */
 .withph { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 1rem; align-items: stretch; }
 .phbody { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
-.ph { position: relative; aspect-ratio: 4 / 7; align-self: start; border-radius: 8px; overflow: hidden; background: var(--tint); }
+.ph { aspect-ratio: 4 / 7; align-self: start; border-radius: 8px; overflow: hidden; background: var(--tint); }
 .ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ph .btl { position: absolute; left: 0; top: 0; width: 2.7rem; border-radius: 8px 0 8px 0; }
-.ph .btl .k { font-size: 1.15rem; }
-.ph .btl .n { font-size: 1.25rem; }
-.ph .btl.long .k { font-size: 0.8rem; }
-.ph .btl.long .n { font-size: 0.9rem; }
 .withph .row1 { flex-direction: column; gap: 0.15rem; }
 .main { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.35rem; }
 .row1 { display: flex; align-items: baseline; justify-content: space-between; gap: 0.9rem; }
@@ -399,13 +388,12 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
 
     if (!rich) return h("article", { class: "card compact" + (bubbles ? " hasb" : "") + (sold ? " sold" : "") }, bubbles, h("div", { class: "row1" }, ttl, price));
 
-    var btl = /^([^\d\s]+)\s*(\d+)$/.exec(it.display_no || "");
     var meta = h("div", { class: "meta" });
     ings.forEach(function (g) { meta.append(h("span", { class: "pill" }, g)); });
     if (!isNaN(abv)) meta.append(h("span", { class: "alc" }, "Alc: " + abv + "%"));
 
-    var mark = btl ? h("div", { class: "tapno btl" + (btl[1].length > 1 ? " long" : "") }, h("span", { class: "k" }, btl[1]), h("span", { class: "n" }, btl[2])) :
-      it.display_no ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null;
+    // Takeout bottles have a display_no (e.g. "睦2") too, but it is shown only on the A4 print page.
+    var mark = it.display_no && it.category_id !== TAKEOUT_ID ? h("div", { class: "tapno" }, h("span", { class: "lb" }, L("tap")), h("span", { class: "n" }, it.display_no)) : null;
     var main = h("div", { class: "main" },
       h("div", { class: "row1" }, ttl, price),
       it.producer && !grouped ? h("p", { class: "by" }, h("span", { class: "lb" }, L("brewer")), h("b", null, it.producer)) : null);
@@ -419,7 +407,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
       } });
       img.src = photo;
       body = h("div", { class: "phbody" }, main, meta);
-      card.append(h("div", { class: "withph" }, h("div", { class: "ph" }, img, mark), body));
+      card.append(h("div", { class: "withph" }, h("div", { class: "ph" }, img), body));
     } else {
       card.append(h("div", { class: "cardtop" + (mark ? "" : " notap") }, mark || "", main));
       if (meta) card.append(meta);
