@@ -307,6 +307,8 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
   } catch (e) {}
   if (!M) M = build(SNAP);
   var state = { tab: "drink", lang: "ja" };
+  // Mobile ordering: only when the page is opened from a guest card's QR code (?c=...). Without it nothing changes.
+  var CARD = window.KOFUNE_CARD || (/[?&]c=([\w-]+)/.exec(location.search) || [])[1] || "";
   var I18N = {
     ja: { sold: "品切れ", more: "説明を読む", close: "閉じる", tap: "Tap No.", brewer: "Brewer:", prep: "メニューを準備中です", wait: "メニューを読み込んでいます…", fail: "メニューを読み込めませんでした。", retry: "もう一度読み込む", nav: "メニューの切り替え", cats: "カテゴリへ移動", info: "お知らせ", go: "詳しく見る ›", ig: "Instagram", igl: "Instagramをフォロー", rv: "口コミを書く", rvl: "Googleマップで口コミを書く" },
     en: { sold: "Sold out", more: "Read more", close: "Close", tap: "Tap No.", brewer: "Brewer:", prep: "Menu coming soon", wait: "Loading the menu…", fail: "Could not load the menu.", retry: "Try again", nav: "Switch menu", cats: "Jump to category", info: "News", go: "Details ›", ig: "Instagram", igl: "Follow on Instagram", rv: "Review", rvl: "Write a Google review" }
@@ -450,7 +452,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     groups.forEach(function (g) {
       if (g.name) sec.append(h("p", { class: "subh" }, h("span", { class: "lb" }, L("brewer")), h("b", null, g.name)));
       var grid = h("div", { class: "grid" });
-      g.items.forEach(function (it) { grid.append(cardEl(it, !!g.name)); });
+      g.items.forEach(function (it) { var card = cardEl(it, !!g.name); if (window.KOFUNE_ORDER) window.KOFUNE_ORDER.card(card, it); grid.append(card); });
       sec.append(grid);
     });
     return sec;
@@ -563,6 +565,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     ];
     [[T(S, "notice_1"), T(S, "notice_1_underline")], [T(S, "notice_2"), T(S, "notice_2_underline")], [T(S, "notice_3"), T(S, "notice_3_underline")]].forEach(function (p, idx) {
       if (!p[0]) return;
+      if (CARD && /口頭|verbal/i.test(p[0])) return; // "orders are taken verbally" does not apply when ordering by phone
       if (idx === 0 && state.tab === "takeout") return; // notice_1 (one drink per person) is for guests staying in
       var text = p[0].replace(/^[※\s]+/, "");
       var ico = h("span", { class: "nico", "aria-hidden": "true" });
@@ -690,7 +693,7 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     ra.innerHTML = ST; ra.append(L("rv"));
     bar.append(ia, ra);
   }
-  function renderAll() { renderTabs(); renderHead(); renderMenu(); renderBar(); }
+  function renderAll() { renderTabs(); renderHead(); renderMenu(); renderBar(); if (window.KOFUNE_ORDER) window.KOFUNE_ORDER.update(); }
 
   // After switching tabs, bring the top of the list back under the sticky nav (only if scrolled past it).
   function toListTop() {
@@ -790,6 +793,13 @@ body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
     document.addEventListener("visibilitychange", function () { if (!document.hidden) loadMenu(); });
     loadMenu();
   })();
+
+  // ---- mobile ordering (order.js) ---------------------------------------------------
+  if (CARD) {
+    window.KOFUNE_MENU = { card: CARD, lang: function () { return state.lang; }, render: renderAll, h: h,
+      item: function (id) { var f = null; M.cats.forEach(function (c) { c.items.forEach(function (i) { if (i.item_id === id) f = i; }); }); return f; } };
+    ["order-config.js", "order.js"].forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; document.body.append(e); });
+  }
 
   // ---- optional live sync from the master spreadsheet (viewers with a Google Sheets connector) ----
   function syncMsg(t) { $("syncmsg").textContent = t; }

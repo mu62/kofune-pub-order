@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>KOFUNE オーダー（店側）</title>
+<style>
+:root { --ink: #111; --paper: #fff; --bg: #ece7e2; --band: #e3cebb; --mute: #5f5a55; --rule: #cfc8c1; --blue: #1a62b8; --yellow: #ffcf1f; --red: #cf2b25; --green: #00803c; color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px; background: var(--ink); color: #fff; }
+nav { display: flex; gap: 6px; flex: 1 1 auto; }
+nav button { min-height: 52px; padding: 4px 20px; border: 0; border-radius: 10px; background: transparent; color: #fff; font-size: 18px; font-weight: 700; white-space: nowrap; }
+nav button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+nav b { display: inline-block; min-width: 1.7em; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: var(--red); color: #fff; font-size: 15px; text-align: center; }
+nav b.q { background: #777; }
+.side { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.side button { min-height: 44px; padding: 4px 14px; border: 1px solid #888; border-radius: 99px; background: none; }
+#err { padding: 10px 16px; background: var(--red); color: #fff; font-weight: 700; }
+[hidden] { display: none !important; }
+main { padding: 14px 14px calc(90px + env(safe-area-inset-bottom, 0px)); }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 2px 12px; font-size: 14px; color: var(--mute); }
+.keys i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border-radius: 4px; vertical-align: -2px; }
+.tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+.tk { background: var(--paper); border-radius: 14px; overflow: hidden; }
+.tk > h2 { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 8px 14px; font-size: 16px; font-weight: 500; border-bottom: 1px solid var(--rule); }
+.tk > h2 strong { font-size: 30px; line-height: 1.2; }
+.tk > h2 em { font-style: normal; font-size: 13px; padding: 0 8px; border: 1px solid; border-radius: 99px; }
+.tk > h2 span { margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; }
+.ln { display: grid; grid-template-columns: minmax(0, 1fr) 70px; margin: 8px; border-radius: 10px; overflow: hidden; color: #fff; background: var(--blue); }
+.ln button { border: 0; background: none; }
+.ln .tap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 68px; padding: 8px 6px 8px 14px; text-align: left; }
+.ln .tap:active { background: rgba(0, 0, 0, .18); }
+.nm { font-size: 18px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.qt { font-size: 26px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.el { grid-column: 1 / -1; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ln .dots { border-left: 1px solid rgba(0, 0, 0, .18); padding: 0; font-size: 12px; }
+.w1 { background: var(--yellow); color: var(--ink); }
+.w2 { background: var(--red); }
+.sv { background: #dfe9e2; color: var(--ink); }
+.cx { background: #eee; color: var(--mute); }
+.cx .nm, .cx .qt { text-decoration: line-through; }
+.none { padding: 60px 0; text-align: center; color: var(--mute); font-size: 18px; }
+.pay { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+.box { background: var(--paper); border-radius: 14px; padding: 14px 16px; }
+.box h2 { margin: 0 0 10px; font-size: 18px; }
+.v { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; width: 100%; min-height: 72px; margin-bottom: 8px; padding: 8px 14px; border: 2px solid var(--rule); border-radius: 12px; background: none; text-align: left; }
+.v[aria-pressed="true"] { border-color: var(--ink); background: var(--band); }
+.v strong { font-size: 28px; }
+.v small { font-size: 13px; line-height: 1.4; color: var(--mute); }
+.v[aria-pressed="true"] small { color: var(--ink); }
+.v b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.v small u { text-decoration: none; font-weight: 700; color: var(--red); }
+.r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 4px 14px; align-items: center; min-height: 52px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.r small { display: block; color: var(--mute); font-size: 13px; }
+.r.off > :not(button) { color: var(--mute); text-decoration: line-through; }
+.sm { min-height: 44px; padding: 4px 14px; border: 1px solid var(--rule); border-radius: 99px; background: none; font-size: 14px; white-space: nowrap; }
+.sum { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0; font-size: 18px; }
+.sum b { font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.go { width: 100%; min-height: 60px; border: 0; border-radius: 12px; background: var(--green); color: #fff; font-size: 19px; font-weight: 700; }
+.go.red { background: var(--red); } .go.sub { margin-top: 8px; background: none; color: var(--ink); border: 1px solid var(--ink); font-weight: 500; }
+.go:disabled { opacity: .5; }
+.ov { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .5); }
+.dlg { width: 100%; max-width: 440px; padding: 22px; background: var(--paper); border-radius: 16px; }
+.dlg h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.4; }
+.dlg p { margin: 0 0 14px; }
+.step { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 4px 0 18px; }
+.step button { width: 60px; height: 60px; border: 1px solid var(--ink); border-radius: 50%; background: none; font-size: 26px; }
+.step b { min-width: 2em; text-align: center; font-size: 34px; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 10; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; width: max-content; max-width: calc(100% - 28px); padding: 8px 10px 8px 20px; border-radius: 14px; background: var(--ink); color: #fff; }
+#toast button { min-height: 48px; padding: 4px 18px; border: 0; border-radius: 10px; background: var(--band); color: var(--ink); font-weight: 700; white-space: nowrap; }
+#login { max-width: 460px; margin: 12vh auto; }
+#login input { width: 100%; min-height: 52px; margin: 0 0 12px; padding: 6px 14px; border: 1px solid var(--ink); border-radius: 10px; font-size: 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, 55mm); gap: 14px; }
+.qc { display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 55mm; height: 91mm; padding: 6mm 4mm 5mm; background: #fff; border: 1px solid var(--rule); text-align: center; color: #000; text-decoration: none; break-inside: avoid; }
+.qc small { font-size: 9.5pt; line-height: 1.45; } .qc strong { font-size: 30pt; line-height: 1; } .qc svg { display: block; width: 38mm; height: 38mm; }
+@media (max-width: 760px) { .pay { grid-template-columns: minmax(0, 1fr); } nav button { padding: 4px 11px; font-size: 16px; } header { padding-inline: 8px; } .r { grid-template-columns: minmax(0, 1fr) auto auto; } .r .sm { grid-column: 1 / -1; justify-self: end; } }
+@media print { @page { size: A4; margin: 10mm; } body { background: #fff; } header, .noprint, #toast, #err { display: none !important; } main { padding: 0; } .cards { grid-template-columns: repeat(3, 55mm); gap: 0; } }
+</style>
+</head>
+<body>
+<header id="head" hidden>
+  <nav id="tabs" aria-label="画面の切り替え"></nav>
+  <div class="side"><button id="snd" type="button">通知音を入れる</button><span id="clock"></span></div>
+</header>
+<div id="err" role="alert" hidden></div>
+<main id="main"></main>
+<div id="toast" role="status" hidden></div>
+<div id="dlg"></div>
+<script src="order-config.js"></script>
+<script>
+(function () {
+  "use strict";
+  var WARN = 5 * 60000, LATE = 10 * 60000, POLL = 4000, KEYNAME = "kofune-staff-key";
+  function $(id) { return document.getElementById(id); }
+  function h(tag, attrs) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) {
+      var v = attrs[k];
+      if (v === false || v == null) continue;
+      if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (var i = 2; i < arguments.length; i++) [].concat(arguments[i]).forEach(function (c) { if (c != null && c !== false) e.append(c); });
+    return e;
+  }
+  function yen(n) { return "¥" + n.toLocaleString("ja-JP"); }
+  function hm(ms) { return new Date(ms).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tokyo" }); }
+
+  // 鍵：初回は setup が出したURL（staff.html#k=...）で開く。以後はこの端末に保存したものを使う
+  var key = (/[#&]k=([\w-]+)/.exec(location.hash) || [])[1] || "";
+  try { if (key) localStorage.setItem(KEYNAME, key); else key = localStorage.getItem(KEYNAME) || ""; } catch (e) {}
+  if (window.KOFUNE_STAFF_KEY) key = window.KOFUNE_STAFF_KEY;
+
+  var tab = "pending", data = null, cards = null, picked = null, offset = 0, lastOk = 0, bad = "";
+  var queue = {}, flying = null, acting = false, polling = false, gen = 0, pressing = false, dirty = false, toastTimer = null, known = null;
+  function now() { return Date.now() + offset; } // 端末の時計がずれていても経過時間が正しくなるよう、サーバーの時刻に合わせる
+
+  // 画面に出す状態＝サーバーの状態に、まだ送信中の操作を重ねたもの（タップした瞬間に画面が変わる）
+  function lines() {
+    return data.lines.map(function (l) {
+      var c = queue[l.id] || (flying && flying[l.id]);
+      return c ? Object.assign({}, l, { status: c.to, changed: c.at }) : l;
+    });
+  }
+
+  // ---- 通信 --------------------------------------------------------------------
+  function call(q) {
+    q.key = key;
+    var t0 = Date.now();
+    return window.KOFUNE_CALL(q).then(function (r) {
+      if (r.now) offset = r.now - (t0 + Date.now()) / 2;
+      if (r.err === "auth") { login("鍵が違うか、変更されています。新しい店側用URLで開いてください。"); throw { auth: true }; }
+      if (!r.ok && (r.err === "busy" || r.err === "server")) throw new Error(r.err);
+      lastOk = Date.now(); bad = ""; showErr();
+      return r;
+    });
+  }
+  function showErr() { $("err").hidden = !bad; $("err").textContent = bad; }
+  function lost(e) {
+    if (e && e.auth) return;
+    bad = "通信できません。新しい注文が届いていない可能性があります。" + (lastOk ? "（最後に確認できた時刻 " + hm(lastOk) + "）" : "");
+    showErr();
+  }
+  function take(r) {
+    if (r.same) return;
+    data = r;
+    var fresh = known && r.lines.some(function (l) { return l.status === "pending" && !known[l.id]; });
+    known = {};
+    r.lines.forEach(function (l) { known[l.id] = 1; });
+    if (fresh) chime();
+    render();
+  }
+  function poll() {
+    if (polling || flying || acting || !key || document.hidden) return;
+    polling = true;
+    var g = gen;
+    // 1分に1回は必ず全部読み直す（シートを直接直した場合も反映される）
+    var full = !data || Date.now() - (poll.full || 0) > 60000;
+    call({ a: "staff", rev: full ? "" : data.rev }).then(function (r) {
+      polling = false;
+      if (full) poll.full = Date.now();
+      if (g === gen) take(r); // 読んでいる間に操作していたら、古い結果は使わない
+    }, function (e) { polling = false; lost(e); });
+  }
+  function change(l, to) {
+    gen++;
+    queue[l.id] = { from: l.status, to: to, at: now() };
+    render(); flush();
+  }
+  function flush() {
+    if (flying || acting || !Object.keys(queue).length) return;
+    flying = queue; queue = {};
+    var sent = flying;
+    call({ a: "set", changes: Object.keys(sent).map(function (id) { return { id: id, from: sent[id].from, to: sent[id].to }; }) }).then(function (r) {
+      flying = null; gen++; take(r.ok ? r : { same: true }); flush();
+    }, function (e) {
+      // 送れなかった操作は捨てずに、後から押したものを優先して送り直す
+      queue = Object.assign({}, sent, queue); flying = null; lost(e);
+      if (!(e && e.auth)) setTimeout(flush, 3000);
+    });
+  }
+  var ERR = { stale: "内容が変わっていました。最新の内容を確認して、もう一度操作してください。", paid: "このお客様は会計済みになっています。", reused: "このカードは次のお客様が使い始めているため、会計を取り消せません。" };
+  function act(q, done) { // キャンセル・会計。結果が返るまで次の操作を待たせる
+    var box = $("dlg").firstChild;
+    if (acting || flying || Object.keys(queue).length) { // 待っている間に「やめる」を押されたら送らない
+      setTimeout(function () { if (box && $("dlg").firstChild === box) act(q, done); }, 400);
+      return;
+    }
+    acting = true; gen++;
+    call(q).then(function (r) {
+      acting = false; gen++; closeDlg();
+      if (r.lines) take(r);
+      if (r.ok) done(); else toast(ERR[r.err] || "操作できませんでした。");
+      flush();
+    }, function (e) {
+      acting = false;
+      if (e && e.auth) return;
+      closeDlg(); lost(e); toast("送信を確認できませんでした。反映されているか確認してください。"); poll.full = 0;
+    });
+  }
+
+  // ---- 音・スリープ防止 ------------------------------------------------------------
+  var audio = null;
+  function chime() {
+    if (!audio || audio.state !== "running") return;
+    [880, 1174.7].forEach(function (f, i) {
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.22;
+      o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      o.start(t); o.stop(t + 0.65);
+    });
+  }
+  function awake() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request("screen").catch(function () {}); } catch (e) {} }
+  function unlock() { // 音とスリープ防止は、画面に触れるまでブラウザが許可しない
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume().then(function () { $("snd").hidden = audio.state === "running"; });
+    } catch (e) {}
+    awake();
+  }
+  document.addEventListener("click", function () { if (!audio || audio.state !== "running") unlock(); });
+  $("snd").addEventListener("click", function () { unlock(); setTimeout(chime, 200); });
+
+  // ---- 画面 --------------------------------------------------------------------
+  function toast(text, undo) {
+    var t = $("toast");
+    t.textContent = "";
+    t.append(h("span", null, text));
+    if (undo) t.append(h("button", { type: "button", onclick: function () { t.hidden = true; undo(); } }, "元に戻す"));
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 7000);
+  }
+  function closeDlg() { $("dlg").textContent = ""; }
+  function dialog(title, body, label, cls, go) {
+    closeDlg();
+    var b = h("button", { type: "button", "class": "go " + cls, onclick: function () { b.disabled = true; b.textContent = "送信しています…"; go(); } }, label);
+    $("dlg").append(h("div", { "class": "ov", onclick: function (e) { if (e.target === this && !acting) closeDlg(); } },
+      h("div", { "class": "dlg", role: "dialog", "aria-modal": "true", "aria-label": title }, h("h2", null, title), body, b, h("button", { type: "button", "class": "go sub", onclick: function () { if (!acting) closeDlg(); } }, "やめる"))));
+    b.focus();
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !acting) closeDlg(); });
+  function cancel(l) {
+    var n = l.qty, out = h("b", null, n);
+    function b(d, s, label) { return h("button", { type: "button", "aria-label": label, onclick: function () { n = Math.min(l.qty, Math.max(1, n + d)); out.textContent = n; } }, s); }
+    dialog("No." + l.no + "「" + l.name + "」をキャンセルしますか？",
+      l.qty > 1 ? [h("p", null, "注文数 " + l.qty + " のうち、キャンセルする数"), h("div", { "class": "step" }, b(-1, "−", "減らす"), out, b(1, "＋", "増やす"))] : h("p", null, "お客様の画面にも「キャンセル」と表示され、合計から引かれます。"),
+      "キャンセルする", "red", function () { act({ a: "cancel", id: l.id, qty: n, of: l.qty }, function () { toast("キャンセルしました"); }); });
+  }
+  function age(ms) { var m = Math.max(0, Math.floor((now() - ms) / 60000)); return m < 1 ? "1分未満" : m < 60 ? m + "分経過" : Math.floor(m / 60) + "時間" + (m % 60) + "分経過"; }
+  function heat(ms) { var d = now() - ms; return d >= LATE ? "w2" : d >= WARN ? "w1" : "w0"; }
+  function group(list, k) { var m = new Map(); list.forEach(function (x) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k]).push(x); }); return Array.from(m.values()); }
+  function open_(l) { return data.visits.some(function (v) { return v.id === l.visit && v.status === "open"; }); }
+
+  function ticket(ls) {
+    var a = ls[0], can = open_(a);
+    return h("section", { "class": "tk" }, h("h2", null, "No.", h("strong", null, a.no), can ? null : h("em", null, "会計済"), h("span", null, hm(a.at) + " 注文")),
+      ls.map(function (l) {
+        var p = l.status === "pending";
+        return h("div", { "class": "ln " + (p ? heat(l.at) : "sv"), "data-at": p ? l.at : null },
+          h("button", { type: "button", "class": "tap", "aria-label": l.name + " " + l.qty + "点を" + (p ? "提供済にする" : "未提供に戻す"), onclick: function () {
+            var to = p ? "served" : "pending";
+            change(l, to);
+            toast("No." + l.no + "「" + l.name + "」を" + (p ? "提供済にしました" : "未提供に戻しました"), function () { change(Object.assign({}, l, { status: to }), l.status); });
+          } }, h("span", { "class": "nm" }, l.name), h("span", { "class": "qt" }, "×" + l.qty), h("span", { "class": "el" }, p ? age(l.at) : hm(l.changed) + " 提供")),
+          can ? h("button", { type: "button", "class": "dots", "aria-label": l.name + "をキャンセル", onclick: function () { cancel(l); } }, "キャンセル") : h("span"));
+      }));
+  }
+  function pendingView(ls) {
+    var g = group(ls.filter(function (l) { return l.status === "pending"; }).sort(function (a, b) { return a.at - b.at; }), "req");
+    return [h("div", { "class": "keys" }, [["--blue", "5分未満"], ["--yellow", "5分以上"], ["--red", "10分以上"]].map(function (k) { return h("span", null, h("i", { style: "background:var(" + k[0] + ")" }), k[1]); }), h("span", null, "品目をタップすると提供済になります")),
+      g.length ? h("div", { "class": "tickets" }, g.map(ticket)) : h("p", { "class": "none" }, "未提供の注文はありません")];
+  }
+  function servedView(ls) {
+    var g = group(ls.filter(function (l) { return l.status === "served"; }).sort(function (a, b) { return b.changed - a.changed; }), "req");
+    return [h("div", { "class": "keys" }, "品目をタップすると未提供に戻ります"), g.length ? h("div", { "class": "tickets" }, g.map(ticket)) : h("p", { "class": "none" }, "提供済の注文はありません")];
+  }
+  function bill(v, ls) {
+    var mine = ls.filter(function (l) { return l.visit === v.id; }), ok = mine.filter(function (l) { return l.status !== "cancelled"; });
+    return { lines: mine, total: ok.reduce(function (t, l) { return t + l.price * l.qty; }, 0), n: ok.reduce(function (t, l) { return t + l.qty; }, 0),
+      wait: ok.reduce(function (t, l) { return t + (l.status === "pending" ? l.qty : 0); }, 0) };
+  }
+  function payView(ls) {
+    var un = data.visits.filter(function (v) { return v.status === "open"; }).sort(function (a, b) { return a.no - b.no; });
+    var paid = data.visits.filter(function (v) { return v.status === "paid"; }).sort(function (a, b) { return b.paid - a.paid; });
+    var v = un.filter(function (x) { return x.id === picked; })[0], right;
+    if (v) {
+      var b = bill(v, ls);
+      right = h("section", { "class": "box", id: "bill" }, h("h2", null, "No." + v.no + " の会計"),
+        b.lines.map(function (l) {
+          var off = l.status === "cancelled";
+          return h("div", { "class": "r" + (off ? " off" : "") }, h("span", null, l.name, h("small", null, hm(l.at) + "　" + yen(l.price) + "　" + { pending: "未提供", served: "提供済", cancelled: "キャンセル" }[l.status])), h("span", null, "×" + l.qty), h("b", null, yen(l.price * l.qty)),
+            off ? h("button", { type: "button", "class": "sm", onclick: function () { change(l, "pending"); toast("「" + l.name + "」のキャンセルを取り消し、未提供に戻しました"); } }, "戻す") : h("button", { type: "button", "class": "sm", onclick: function () { cancel(l); } }, "キャンセル"));
+        }),
+        h("div", { "class": "sum" }, h("span", null, "合計（" + b.n + "点）"), h("b", null, yen(b.total))),
+        h("button", { type: "button", "class": "go", onclick: function () {
+          dialog("No." + v.no + "　" + yen(b.total) + " を会計済みにしますか？", h("p", null, (b.wait ? "未提供が" + b.wait + "点残っています。" : "") + "お支払いを受け取ってから押してください。会計済みにすると、このカードは次のお客様に使えます。"),
+            "会計済みにする", "", function () { act({ a: "pay", visit: v.id, total: b.total, lines: b.lines.length }, function () { picked = null; render(); toast("No." + v.no + " を会計済みにしました"); }); });
+        } }, "会計に進む"));
+    } else right = h("section", { "class": "box" }, h("p", { "class": "none" }, un.length ? "左の一覧からお客様を選んでください" : "未会計のお客様はいません"));
+    var left = h("div", null, h("section", { "class": "box" }, h("h2", null, "未会計のお客様（" + un.length + "組）"), un.map(function (x) {
+      var c = bill(x, ls);
+      return h("button", { type: "button", "class": "v", "aria-pressed": String(x.id === picked), onclick: function () { picked = x.id; render(); if (innerWidth <= 760) $("bill").scrollIntoView(); } },
+        h("strong", null, x.no), h("small", null, hm(x.at) + " から　" + c.n + "点", c.wait ? [h("br"), h("u", null, "未提供 " + c.wait + "点")] : null), h("b", null, yen(c.total)));
+    })), paid.length ? h("details", { "class": "box", style: "margin-top:14px", open: payView.open, ontoggle: function () { payView.open = this.open; } }, h("summary", null, "会計済み（直近18時間・" + paid.length + "組）"), paid.map(function (x) {
+      return h("div", { "class": "r" }, h("span", null, "No." + x.no, h("small", null, hm(x.paid) + " 会計")), h("b", null, yen(x.total)), h("button", { type: "button", "class": "sm", onclick: function () {
+        dialog("No." + x.no + " の会計済みを取り消しますか？", h("p", null, "未会計の一覧に戻ります。"), "未会計に戻す", "red", function () { act({ a: "unpay", visit: x.id }, function () { picked = x.id; render(); toast("No." + x.no + " を未会計に戻しました"); }); });
+      } }, "取り消す"));
+    })) : null);
+    return h("div", { "class": "pay" }, left, right);
+  }
+  function cardsView() {
+    if (!cards) {
+      call({ a: "cards" }).then(function (r) {
+        if (window.qrcode) { cards = r.cards; render(); return; }
+        var s = h("script", { src: "qrcode.js" });
+        s.onload = function () { cards = r.cards; render(); };
+        document.head.append(s);
+      }).catch(lost);
+      return h("p", { "class": "none" }, "読み込んでいます…");
+    }
+    return [h("div", { "class": "noprint keys" }, h("button", { type: "button", "class": "sm", style: "background:#fff", onclick: function () { print(); } }, "カードを印刷する（A4）"), h("span", null, "カードをタップすると、その番号の注文画面が開きます（スタッフが代わりに注文するとき）")),
+      h("div", { "class": "cards" }, cards.map(function (c) {
+        var url = new URL("./?c=" + c.token, location.href.split("#")[0]).href, q = window.qrcode(0, "M");
+        q.addData(url); q.make();
+        var box = h("span");
+        box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+        return h("a", { "class": "qc", href: url, target: "_blank", rel: "noopener" }, h("small", null, "KOFUNE SAKE BREWERY"), h("strong", null, c.no), box, h("small", null, "QRコードを読み取って", h("br"), "ご注文ください", h("br"), "Scan to order"));
+      }))];
+  }
+  function render() {
+    if (!data) return;
+    if (pressing) { dirty = true; return; } // 指で押している最中に作り直すと、タップが効かなくなる
+    dirty = false;
+    var ls = lines(), np = ls.filter(function (l) { return l.status === "pending"; }).length, nu = data.visits.filter(function (v) { return v.status === "open"; }).length;
+    $("head").hidden = false;
+    $("tabs").textContent = "";
+    [["pending", "未提供", np], ["served", "提供済"], ["pay", "会計", nu, "q"], ["cards", "QRカード"]].forEach(function (t) {
+      $("tabs").append(h("button", { type: "button", "aria-pressed": String(tab === t[0]), onclick: function () { if (tab !== t[0]) { tab = t[0]; if (tab === "pay") picked = null; scrollTo(0, 0); } render(); } }, t[1], t[2] ? h("b", { "class": t[3] }, t[2]) : null));
+    });
+    var m = $("main"), v = tab === "pending" ? pendingView(ls) : tab === "served" ? servedView(ls) : tab === "pay" ? payView(ls) : cardsView();
+    m.textContent = "";
+    [].concat(v).forEach(function (x) { m.append(x); });
+  }
+  function tick() { // 色と経過時間だけを書き換える
+    $("clock").textContent = hm(now());
+    document.querySelectorAll(".ln[data-at]").forEach(function (e) {
+      var at = +e.getAttribute("data-at"), c = "ln " + heat(at), t = age(at), el = e.querySelector(".el");
+      if (e.className !== c) e.className = c;
+      if (el.textContent !== t) el.textContent = t;
+    });
+  }
+  function login(text) {
+    key = ""; data = null; closeDlg(); $("head").hidden = true;
+    try { localStorage.removeItem(KEYNAME); } catch (e) {}
+    var i = h("input", { type: "password", autocomplete: "off", "aria-label": "店側用URLまたは鍵" });
+    $("main").textContent = "";
+    $("main").append(h("form", { "class": "box", id: "login", onsubmit: function (e) {
+      e.preventDefault();
+      var v = i.value.trim(); key = (/k=([\w-]+)/.exec(v) || [])[1] || v;
+      if (!key) return;
+      try { localStorage.setItem(KEYNAME, key); } catch (x) {}
+      $("main").textContent = "読み込んでいます…"; poll();
+    } }, h("h2", null, "店側の画面"), h("p", null, text || "店側用URL（#k= が付いたもの）を貼り付けてください。"), i, h("button", { "class": "go" }, "開く")));
+  }
+
+  // 押し始めてからクリックが届くまでの間は画面を作り直さない（render を参照）
+  var upTimer = null;
+  document.addEventListener("pointerdown", function () { clearTimeout(upTimer); pressing = true; });
+  document.addEventListener("click", function () { pressing = false; }, true);
+  ["pointerup", "pointercancel"].forEach(function (t) { document.addEventListener(t, function () { clearTimeout(upTimer); upTimer = setTimeout(function () { pressing = false; if (dirty) render(); }, 80); }); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { awake(); poll(); } });
+  setInterval(poll, POLL);
+  setInterval(tick, 1000);
+  if (!window.KOFUNE_ORDER_API && !window.KOFUNE_STAFF_KEY) { $("main").append(h("p", { "class": "none" }, "受付窓口のURLがまだ設定されていません（order-config.js）")); key = ""; }
+  else if (!key) login(); else { $("main").append(h("p", { "class": "none" }, "読み込んでいます…")); poll(); }
+  tick();
+})();
+</script>
+</body>
+</html>
